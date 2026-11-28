@@ -4,72 +4,72 @@
 
 ## 今週のデータ
 
-- 取得商品: 492件
-- 追跡商品: 640件
-- 特価候補: 12件
-- 集計期間: 2026/11/16〜2026/11/22
+- 取得商品: 490件
+- 追跡商品: 667件
+- 特価候補: 113件
+- 集計期間: 2026/11/23〜2026/11/29
 
 ## 今週の注目商品
 
-### 1. 【ブラックフライデー特別商品】AUKEY 30W 超小型 USB充電器 ACアダプター PA-B1L Type-C 急速充電 PD対応 PD3.0 PPS AC充電器 ブラック /ピンク / イエロー　スマホ PSE認証 軽量 iPhone MacBook Air タブレット Android
+### 1. 【iPhone duo 18適用】・PD充電器 低温保護機能 スピード4倍UP PSE認証 20W iPhone 17 pd 充電器 高速充電 コンパクト 充電器 防火カバー スマホ充電器 充電アダプター Type-C 20W 充電器 USB-C 20W モバイル充電器 PD充電器 iPhone充電器 1点セット 2点セット 携帯
 
 - カテゴリ: USB-C充電器
-- 現在価格: ¥1,280
-- レビュー: ★4.47 / 36件
-- 比較スコア: 77.6
-- 価格履歴: 中央値 ¥1,930 / 現在 ¥1,280 / 33.7%安
+- 現在価格: ¥1,422
+- レビュー: ★4.55 / 53件
+- 比較スコア: 68.2
+- 価格履歴: 中央値 ¥1,598 / 現在 ¥1,422 / 11.0%安
 
 保存済みの価格履歴に対する値下がり候補です。
 
-https://hb.afl.rakuten.co.jp/hgc/g00tnqao.jhosb78f.g00tnqao.jhosc6e5/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Faukey%2Fpa-b1l%2F&m=http%3A%2F%2Fm.rakuten.co.jp%2Faukey%2Fi%2F10000225%2F&rafcid=wsc_i_is_fa6b1604-eee5-4513-a32f-4192d777556d
+https://hb.afl.rakuten.co.jp/hgc/g00ubhfo.jhosb83a.g00ubhfo.jhosc970/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Flilyan%2Fpd-15%2F&m=http%3A%2F%2Fm.rakuten.co.jp%2Flilyan%2Fi%2F10000258%2F&rafcid=wsc_i_is_fa6b1604-eee5-4513-a32f-4192d777556d
 
-### 2. 【期間限定セール実施中 11/25まで】Anker Zolo Wireless Charger (Magnetic, Pad) Qi2対応 マグネット式 ワイヤレス充電/ワイヤレス出力 iPhone MagSafe対応 iPhone 16 / 16 Pro / 16 Pro Max / 15 / 14 / 13
+### 2. エレコム 充電器 35W Type-C 1ポート USB PD対応 スイング式プラグ GaN II PPS対応 ホワイト 【iPhone 送料無料
 
-- カテゴリ: ワイヤレス充電
-- 現在価格: ¥2,390
-- レビュー: ★4.47 / 98件
-- 比較スコア: 63.6
-- 価格履歴: 中央値 ¥2,690 / 現在 ¥2,390 / 11.2%安
-
-保存済みの価格履歴に対する値下がり候補です。
-
-https://hb.afl.rakuten.co.jp/hgc/g00rr09o.jhosb27e.g00rr09o.jhoscbc7/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fanker%2Fa25m2%2F&m=http%3A%2F%2Fm.rakuten.co.jp%2Fanker%2Fi%2F10002328%2F&rafcid=wsc_i_is_fa6b1604-eee5-4513-a32f-4192d777556d
-
-### 3. ★楽天ランキング第2位★ ワイヤレス充電器 magsafe USBハブ 充電器 Qi2対応 type-c 8in1 iPhone18 iPhone17 16 15 マグセーフ 充電器 マグネット スタンド 15W 急速充電 HDMI 4K PD 87W AirPods 対応 デスク 周辺機器 送料無料 ZZ-PU0901 レビューで特典を選べる
-
-- カテゴリ: ワイヤレス充電
-- 現在価格: ¥3,980
-- レビュー: ★4.31 / 42件
-- 比較スコア: 56.7
-- 価格履歴: 中央値 ¥4,900 / 現在 ¥3,980 / 18.8%安
+- カテゴリ: USB-C充電器
+- 現在価格: ¥1,641
+- レビュー: ★5.00 / 1件
+- 比較スコア: 66.9
+- 価格履歴: 中央値 ¥1,956 / 現在 ¥1,641 / 16.1%安
 
 保存済みの価格履歴に対する値下がり候補です。
 
-https://hb.afl.rakuten.co.jp/hgc/g00ri3vo.jhosb05b.g00ri3vo.jhoscfb7/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fchips%2Fzz-ht-546%2F&m=http%3A%2F%2Fm.rakuten.co.jp%2Fchips%2Fi%2F10011454%2F&rafcid=wsc_i_is_fa6b1604-eee5-4513-a32f-4192d777556d
+https://hb.afl.rakuten.co.jp/hgc/g00uq6jo.jhosbd3f.g00uq6jo.jhosc7f3/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Frafinagift%2Fha7bccad7988%2F&m=http%3A%2F%2Fm.rakuten.co.jp%2Frafinagift%2Fi%2F10016319%2F&rafcid=wsc_i_is_fa6b1604-eee5-4513-a32f-4192d777556d
 
-### 4. スマホホルダー 車 マグネット 車載ホルダー N55磁石 真空ナノゲル吸盤 W固定 スマホスタンド Magsafe 360°回転 片手操作 ダッシュボード フロントガラス iPhone Android 全機種対応
+### 3. SS期間限定 【急速補給を軽く】 iphone duo iPad充電器 iPhone 18 Pro 小型軽量 Huawei対応 グリップ仕様ケーブル 在宅勤務 Dグリップ仕様 Type-C to Type-C ケーブルセット Type-C出力を日常で活用 家庭用 ブラック PD30W充電器 家庭用 オフィス 出張 旅行 ホテル
 
-- カテゴリ: 車載スマホホルダー
-- 現在価格: ¥1,180
-- レビュー: ★4.02 / 268件
-- 比較スコア: 70.9
-- 価格履歴: 中央値 ¥1,480 / 現在 ¥1,180 / 20.3%安
-
-保存済みの価格履歴に対する値下がり候補です。
-
-https://hb.afl.rakuten.co.jp/hgc/g00txdho.jhosbb1e.g00txdho.jhosc192/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fakiya%2Fge-286s0e%2F&m=http%3A%2F%2Fm.rakuten.co.jp%2Fakiya%2Fi%2F10001850%2F&rafcid=wsc_i_is_fa6b1604-eee5-4513-a32f-4192d777556d
-
-### 5. 【ブラックフライデー限定価格★20%OFF】バイク ドライブレコーダー バイク用 ドライブレコーダー ドラレコ 防水 IP67 前後カメラ HDR機能 sony スタービス IMX322 超暗視 1080P録画 200万画素 常時録画 駐車監視 衝撃 Gセンサー 150° 広角
-
-- カテゴリ: ドライブレコーダー
-- 現在価格: ¥20,208
-- レビュー: ★4.08 / 61件
-- 比較スコア: 60.5
-- 価格履歴: 中央値 ¥25,260 / 現在 ¥20,208 / 20.0%安
+- カテゴリ: USB-C充電器
+- 現在価格: ¥1,062
+- レビュー: ★5.00 / 1件
+- 比較スコア: 65.8
+- 価格履歴: 中央値 ¥1,180 / 現在 ¥1,062 / 10.0%安
 
 保存済みの価格履歴に対する値下がり候補です。
 
-https://hb.afl.rakuten.co.jp/hgc/g00tq4fo.jhosb31e.g00tq4fo.jhosc2ee/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fkaedear%2Fkdr-d711%2F&m=http%3A%2F%2Fm.rakuten.co.jp%2Fkaedear%2Fi%2F10000448%2F&rafcid=wsc_i_is_fa6b1604-eee5-4513-a32f-4192d777556d
+https://hb.afl.rakuten.co.jp/hgc/g00uvw6o.jhosb3b9.g00uvw6o.jhoscfd8/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fsbyselectlab%2Fk47-b04%2F&m=http%3A%2F%2Fm.rakuten.co.jp%2Fsbyselectlab%2Fi%2F10001679%2F&rafcid=wsc_i_is_fa6b1604-eee5-4513-a32f-4192d777556d
+
+### 4. 【送料無料】タイプc 充電器 iphone 16 usb コンセント type-c 急速充電器 純正 acアダプター USB PD2ポート 25W タイプc 電源 PSE認証 ac式充電器 PPS急速協議対応 iPhone 15シリーズ14シリーズ
+
+- カテゴリ: USB-C充電器
+- 現在価格: ¥1,176
+- レビュー: ★4.00 / 1件
+- 比較スコア: 64.8
+- 価格履歴: 中央値 ¥1,397 / 現在 ¥1,176 / 15.8%安
+
+保存済みの価格履歴に対する値下がり候補です。
+
+https://hb.afl.rakuten.co.jp/hgc/g00ucqbo.jhosbf62.g00ucqbo.jhosc4b6/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fforest369%2Fs-b0cm39kyvx-20251106%2F&m=http%3A%2F%2Fm.rakuten.co.jp%2Fforest369%2Fi%2F10076812%2F&rafcid=wsc_i_is_fa6b1604-eee5-4513-a32f-4192d777556d
+
+### 5. 【3ポート・30分で60%充電・超高速充電!】充電器 65W USB PD 充電器 iPhone Pro 急速充電器 iPad GaN 3ポート Pro ACアダプター USB-C MacBook Galaxy コンセント Android type-c スマホ PC 急速 充電器 Type-C ノートパソコン PD対応 タイプc PSE認証 PD 65W スマホ充電器
+
+- カテゴリ: USB-C充電器
+- 現在価格: ¥1,782
+- レビュー: ★4.58 / 131件
+- 比較スコア: 64.4
+- 価格履歴: 中央値 ¥1,980 / 現在 ¥1,782 / 10.0%安
+
+保存済みの価格履歴に対する値下がり候補です。
+
+https://hb.afl.rakuten.co.jp/hgc/g00ung1o.jhosb89e.g00ung1o.jhoscc89/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fstarlighting%2F65w-03%2F&m=http%3A%2F%2Fm.rakuten.co.jp%2Fstarlighting%2Fi%2F10000119%2F&rafcid=wsc_i_is_fa6b1604-eee5-4513-a32f-4192d777556d
 
 ## 今週のチェックポイント
 
