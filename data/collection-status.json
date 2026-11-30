@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "collectedAt": "2026-11-29T21:10:04.042907Z",
-  "sourceCommit": "670a30e2c599a12704efac76e36e6a8736375f73",
-  "productsSha256": "eba5429c70ce710f74d0d23cc71e0c06940ac7f08c5bfc3917cc976d87b8954d",
-  "historySha256": "35a9f112c9f918b828a9435eaad7bd3fe4ba7eccf0c55bd0b5a53248b5978976",
+  "collectedAt": "2026-11-30T21:10:04.127246Z",
+  "sourceCommit": "3fb68ab8dc8b105418bcdc46c403e74ae32bde51",
+  "productsSha256": "3e3f7cc929db06f0a2a17c880790d8bc3ddf84bd5169881a34c71f7a7fcf20c0",
+  "historySha256": "b1bf8c0923ca76638b0da0f9cb63d08d989bb400c9dce939ce6a7942bdf121e0",
   "queriesSha256": "608c773c3ba3ee113eb3740ed527e1f6aa93887aaf9c9987f85a1f506cf913a4",
   "siteConfigSha256": "7b6456fc1ca5d95042d3415faf6b7511452614ac86b4945832e59401819a0698",
   "affiliateVerified": true,
@@ -46,7 +46,7 @@
     },
     {
       "id": "mobile-router",
-      "fetchedUnique": 37,
+      "fetchedUnique": 38,
       "displayed": 18
     },
     {
@@ -61,10 +61,10 @@
     }
   ],
   "historyPreservation": {
-    "previousKeys": 667,
-    "previousRecords": 18122,
-    "currentKeys": 669,
-    "currentRecords": 18613
+    "previousKeys": 669,
+    "previousRecords": 18613,
+    "currentKeys": 670,
+    "currentRecords": 19105
   },
   "affiliateVerificationMode": "maintenance_continuity_20261124",
   "affiliateOriginalProofExpiresAt": "2026-11-20T05:37:21.374999+00:00",
