@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "collectedAt": "2026-12-01T21:10:04.489901Z",
-  "sourceCommit": "03ec03ea5fd74624834ce00eb7ccc532312c4eaf",
-  "productsSha256": "8c6ecf8b9a4fdc3451af4c1c379d62de7675b3133fde1c4b3f2e3e59606191ea",
-  "historySha256": "0e004784949ce709763fe6d7ae9e79558c3d0bf2a41c485fa804b54f42c7e755",
+  "collectedAt": "2026-12-02T21:10:03.908998Z",
+  "sourceCommit": "06555e6caf19f893a64ec874a36734f8bef3125b",
+  "productsSha256": "e28e1cfc2455ab75b9c7538ece969522c95e6f2d63ebb885ba54b60cb979a5a8",
+  "historySha256": "f9f810bde41f14a641b0ab914cf4519ee127a1d71c9cb5a268aa8b0f327da071",
   "queriesSha256": "608c773c3ba3ee113eb3740ed527e1f6aa93887aaf9c9987f85a1f506cf913a4",
   "siteConfigSha256": "7b6456fc1ca5d95042d3415faf6b7511452614ac86b4945832e59401819a0698",
   "affiliateVerified": true,
@@ -16,7 +16,7 @@
     },
     {
       "id": "wireless-charger",
-      "fetchedUnique": 51,
+      "fetchedUnique": 49,
       "displayed": 18
     },
     {
@@ -51,7 +51,7 @@
     },
     {
       "id": "power-bank",
-      "fetchedUnique": 46,
+      "fetchedUnique": 47,
       "displayed": 18
     },
     {
@@ -61,10 +61,10 @@
     }
   ],
   "historyPreservation": {
-    "previousKeys": 670,
-    "previousRecords": 19105,
-    "currentKeys": 672,
-    "currentRecords": 19596
+    "previousKeys": 672,
+    "previousRecords": 19596,
+    "currentKeys": 678,
+    "currentRecords": 20085
   },
   "affiliateVerificationMode": "maintenance_continuity_20261124",
   "affiliateOriginalProofExpiresAt": "2026-11-20T05:37:21.374999+00:00",
