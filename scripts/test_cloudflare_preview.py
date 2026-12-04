@@ -28,6 +28,8 @@ class CloudflarePreviewTests(unittest.TestCase):
                        "productsSha256": self.product_hash}
         write_json(self.root / "config/cloudflare-publication.json", {
             "enabled": True, "affiliateSiteRegistered": True, "siteUrl": cf.SITE, "mode": "preview"})
+        write_json(self.root / "config/rakuten-campaign-banners.json", {
+            "enabled": False, "468x60": None, "234x60": None})
         write_json(self.root / "data/collection-status.json", self.status)
         write_json(self.root / "data/products.json", {"categories": []})
         for name in cf.REQUIRED:

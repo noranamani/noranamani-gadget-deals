@@ -23,6 +23,7 @@ from affiliate_site_audit import audit_affiliate_links
 from git_pipeline import valid_sha
 from pipeline_common import JST, PipelineError, digest, load_json, timestamp, write_json
 from publication_pipeline import validate_site_publication, verify_bundle
+from rakuten_campaign_banner import apply as apply_campaign_banner
 
 SITE = "https://noranamani-gadget-deals.pages.dev"
 LEGACY = "https://noranamani.github.io/noranamani-gadget-deals"
@@ -95,7 +96,8 @@ def prepare(root, bundle, output, previous, source_commit, now):
         raise PipelineError("CF_UNEXPECTED_PUBLIC_FILE")
     if output.exists() or output.is_relative_to(root) or root.is_relative_to(output):
         raise PipelineError("CF_OUTPUT_PATH_INVALID")
-    # The exact validated pages and product URLs remain byte-for-byte intact.
+    # Validate the exact source pages and product URLs before adding the
+    # independently checked Cloudflare-only campaign section and disclosure.
     # Preview canonical and sitemap intentionally still point to legacy Pages.
     pages = sorted(source / n for n in names if n.endswith(".html"))
     for page in pages:
@@ -110,6 +112,7 @@ def prepare(root, bundle, output, previous, source_commit, now):
     if locs != {LEGACY + "/" + page.name for page in pages}:
         raise PipelineError("CF_SITEMAP_PAGE_SET_MISMATCH")
     shutil.copytree(source, output)
+    apply_campaign_banner(root, output)
     (output / "_headers").write_text(HEADERS, encoding="utf-8", newline="\n")
     write_json(output / "release-status.json", {
         "schemaVersion": 1, "mode": "preview", "sourceCommit": source_commit,
