@@ -1,6 +1,6 @@
 {
-  "enabled": false,
-  "affiliateSiteRegistered": false,
+  "enabled": true,
+  "affiliateSiteRegistered": true,
   "siteUrl": "https://noranamani-gadget-deals.pages.dev",
   "mode": "preview"
 }

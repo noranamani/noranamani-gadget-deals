@@ -26,3 +26,6 @@ Workers & Pages > Pages > Gitリポジトリに接続。GitHub Appの許可対�
 ## テスト
 python -X utf8 -m unittest discover -s scripts -p "test_*.py" -v
 初期プロジェクト作成後、Cloudflare gadget preview release の workflow_dispatch verify_only=true で準備ページの全ファイルとnoindexを読取検証する。承認前の実データ公開なし。
+
+## 2026-12-04 登録確認
+所有者のCloudflareデプロイ成功画面と楽天アフィリエイトの運営サイト一覧により、想定した新URLおよび新旧両URLの登録を確認した。previewのenabledとaffiliateSiteRegisteredをtrueにする。楽天ウェブサービスUIの11/24公式告知では管理画面はメンテナンス中、登録済みAPIは通常利用可能、次回案内は12/15まで。今回もAPI利用元・認証・既存アプリを変えず、既存サービスの静的出力を登録済みの新URLでnoindex並行公開する。アプリ情報の閲覧・更新、正式URL切替、既存affiliate確認期限の再確認は別段階。設定変更のmain pushは公開済みsetup/releaseの読取検証のみ実施し、時刻・鮮度・既存署名条件を緩めない。新規データ反映は06:55以降の定期処理。公式バナー未提供のため広告は未導入。

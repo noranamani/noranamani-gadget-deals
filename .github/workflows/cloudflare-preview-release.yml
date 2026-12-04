@@ -1,5 +1,9 @@
 name: Cloudflare gadget preview release
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'config/cloudflare-publication.json'
   schedule:
     - cron: '55 21 * * *' # 06:55 JST
     - cron: '25,55 22 * * *' # 07:25 / 07:55 JST, recovery
@@ -40,13 +44,13 @@ jobs:
             *) exit 1;;
           esac
       - name: Check out existing release branch only
-        if: steps.config.outputs.state == 'enabled' || inputs.verify_only == true
+        if: steps.config.outputs.state == 'enabled' || inputs.verify_only == true || github.event_name == 'push'
         shell: bash
         run: |
           git fetch origin refs/heads/cloudflare-release:refs/remotes/origin/cloudflare-release
           git worktree add --detach "$RUNNER_TEMP/cf-release" refs/remotes/origin/cloudflare-release
       - name: Prepare and publish current verified snapshot to release branch
-        if: steps.config.outputs.state == 'enabled' && inputs.verify_only != true && vars.WINDOWS_PIPELINE_ENABLED == 'true'
+        if: github.event_name != 'push' && steps.config.outputs.state == 'enabled' && inputs.verify_only != true && vars.WINDOWS_PIPELINE_ENABLED == 'true'
         id: release
         shell: bash
         run: |
@@ -69,7 +73,7 @@ jobs:
           git -C "$release" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Publish validated gadget preview snapshot"
           git -C "$release" push origin HEAD:refs/heads/cloudflare-release
       - name: Verify Cloudflare public output and noindex
-        if: inputs.verify_only == true || (steps.config.outputs.state == 'enabled' && vars.WINDOWS_PIPELINE_ENABLED == 'true')
+        if: github.event_name == 'push' || inputs.verify_only == true || (steps.config.outputs.state == 'enabled' && vars.WINDOWS_PIPELINE_ENABLED == 'true')
         run: python -X utf8 scripts/cloudflare_preview.py verify --output "$RUNNER_TEMP/cf-release/site"
       - name: Explain disabled preview
         if: steps.config.outputs.state == 'disabled' && inputs.verify_only != true
