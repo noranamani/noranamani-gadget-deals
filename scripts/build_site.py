@@ -17,6 +17,7 @@ DOCS = ROOT / "docs"
 ASSETS = DOCS / "assets"
 DATA = ROOT / "data"
 CONFIG = ROOT / "config"
+HOME_CATEGORY_LIMIT = 3
 
 
 def load(path: Path, default):
@@ -148,7 +149,7 @@ def product_card(item: dict, editorial_reason: str = "", sort_order: int = 0,
     safe = recommendable(item, now) and not price_uncertain
 
     img = esc(item.get("image"))
-    image_html = (f'''<img src="{img}" alt="" loading="lazy" onerror="this.hidden=true;this.nextElementSibling.style.display='grid'">'''
+    image_html = (f'''<img src="{img}" alt="" loading="lazy" decoding="async" onerror="this.hidden=true;this.nextElementSibling.style.display='grid'">'''
         '<div class="noimg" style="display:none">画像なし</div>') if img else '<div class="noimg">画像なし</div>'
     badges = []
     if price_uncertain:
@@ -453,7 +454,15 @@ def main() -> None:
             featured.append(product_card(all_by_code[code], reason, placement="home-featured"))
 
     hero = f'''<section class="hero"><p class="eyebrow">毎日自動更新</p><h1>{esc(editorial.get('dailyHeadline') or site.get('tagline'))}</h1><p>{esc(editorial.get('dailySummary'))}</p><div class="stats"><span>取得商品 {int(products.get('stats',{}).get('products',0))}</span><span>追跡商品 {int(products.get('stats',{}).get('tracked',0))}</span><span>特価候補 {len(safe_deals)}</span></div></section>'''
-    sections = [hero, (
+    quick_links = "".join(
+        f'<a class="category-chip" href="{esc(category_filename(str(cat.get("id") or "")))}">{esc(cat.get("name"))}</a>'
+        for cat in products.get("categories", [])
+    )
+    quick_nav = ('<nav class="guide-box" aria-label="比較カテゴリへのショートカット">'
+                 '<div class="section-head"><h2>比較したい商品を探す</h2>'
+                 '<a href="categories.html">カテゴリ一覧</a></div>'
+                 '<div class="category-chip-row">' + quick_links + '</div></nav>') if quick_links else ""
+    sections = [hero, quick_nav, (
         '<section class="sim-tools-home"><div class="category-nav-card">'
         '<p class="eyebrow">FREE TOOL / 通信費見直し</p>'
         '<h2><a href="sim-optimizer.html">家族の通信費・格安SIM見直し診断</a></h2>'
@@ -495,11 +504,11 @@ def main() -> None:
         ordered.sort(key=lambda x: (not quality_ok(x),
                                    not (quality_ok(x) and x.get("code") == top_code),
                                    -float(x.get("score") or 0)))
-        for item in ordered[:6]:
+        for item in ordered[:HOME_CATEGORY_LIMIT]:
             reason = "比較ピック" if quality_ok(item) and item.get("code") == top_code else ""
             cards.append(product_card(item, reason, placement="home-category"))
         category_url = category_filename(str(cat.get("id") or ""))
-        sections.append(f'''<section id="{esc(cat.get('id'))}"><div class="section-head"><h2><a href="{esc(category_url)}">{esc(cat.get('name'))}</a></h2><div><span>{esc(cat.get('keyword'))}</span> ・ <a href="{esc(category_url)}">一覧を見る</a></div></div>{summary}{watch_html}<div class="grid">{''.join(cards)}</div></section>''')
+        sections.append(f'''<section id="{esc(cat.get('id'))}"><div class="section-head"><h2><a href="{esc(category_url)}">{esc(cat.get('name'))}</a></h2><div><span>{esc(cat.get('keyword'))}</span> ・ <a href="{esc(category_url)}">全{len(ordered)}件を比較</a></div></div>{summary}{watch_html}<div class="grid">{''.join(cards)}</div>{f'<p><a class="category-chip" href="{esc(category_url)}">全{len(ordered)}件の価格・レビューを比較する</a></p>' if len(ordered) > len(cards) else ""}</section>''')
 
     current_category_files = {
         category_filename(str(cat.get("id") or ""))
