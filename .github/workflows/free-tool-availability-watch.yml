@@ -52,9 +52,9 @@ jobs:
           - GitHub Actions result: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
           - Inspect \`TOOL_HEALTH_CHECK\` fixed reason codes in this run's logs and Job Summary.
           - The products feed and affiliate proof were NOT modified. This is NOT a fresh-price release test.
-          - Never force-publish expired product data or retry an uncertain Pages deploy.
+          - Keep product timestamps unchanged; inspect the current official destination before recovery.
           
-          Resolve with a verified GitHub Pages publication, then confirm both public tools and the sitemap work."
+          Resolve the official Cloudflare deployment or tool failure, then confirm both public tools and the sitemap work."
           fi
       - name: Keep the monitoring run red when the public tools are unavailable
         if: steps.probe.outcome == 'failure'

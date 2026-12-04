@@ -154,6 +154,7 @@ class LiveReadinessTests(unittest.TestCase):
             data.mkdir()
             (cfg / "analytics.json").write_text(json.dumps({"ga4_measurement_id": ID}))
             (cfg / "site.json").write_text(json.dumps({"site_url": live.SITE_URL}))
+            (cfg / "cloudflare-publication.json").write_text(json.dumps({"enabled":True,"affiliateSiteRegistered":True,"siteUrl":live.CLOUDFLARE_URL,"mode":"preview"}))
             (data / "products.json").write_text(json.dumps({"updatedAt": stamp}))
             stdout = io.StringIO()
             with patch.object(live, "ROOT", Path(tmp)), \
@@ -192,6 +193,7 @@ class LiveReadinessTests(unittest.TestCase):
             cfg.mkdir()
             (cfg / "analytics.json").write_text(json.dumps({"ga4_measurement_id": ID}))
             (cfg / "site.json").write_text(json.dumps({"site_url": live.SITE_URL}))
+            (cfg / "cloudflare-publication.json").write_text(json.dumps({"enabled":True,"affiliateSiteRegistered":True,"siteUrl":live.CLOUDFLARE_URL,"mode":"preview"}))
             rows = snapshots()
             rows["sim-optimizer.html"] = live.Response(404, "", "")
             buf = io.StringIO()
@@ -202,12 +204,40 @@ class LiveReadinessTests(unittest.TestCase):
             self.assertIn("LIVE_TOOL_STATUS: PENDING", buf.getvalue())
             self.assertNotIn("LIVE_TOOL_STATUS: READY", buf.getvalue())
 
+    def test_cli_production_uses_only_new_public_origin(self):
+        stamp = "2026-12-03T21:10:06Z"
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg, data = Path(tmp) / "config", Path(tmp) / "data"
+            cfg.mkdir()
+            data.mkdir()
+            (cfg / "analytics.json").write_text(json.dumps({"ga4_measurement_id": ID}))
+            (cfg / "site.json").write_text(json.dumps({"site_url": live.SITE_URL}))
+            (cfg / "cloudflare-publication.json").write_text(json.dumps({"enabled":True,"affiliateSiteRegistered":True,"siteUrl":live.CLOUDFLARE_URL,"mode":"production"}))
+            (data / "products.json").write_text(json.dumps({"updatedAt": stamp}))
+            rows = self.fresh_source(stamp)
+            for name, row in list(rows.items()):
+                body = row.body
+                for old in live.FILES[:3]:
+                    body = body.replace(live.SITE_URL + "/" + old,
+                                        live.public_url(live.CLOUDFLARE_URL, old))
+                body = body.replace(live.SITE_URL, live.CLOUDFLARE_URL)
+                rows[name] = live.Response(row.status, row.mime, body)
+            def new_origin_only(name, *, site_url):
+                self.assertEqual(site_url, live.CLOUDFLARE_URL)
+                return rows[name]
+            with patch.object(live, "ROOT", Path(tmp)), \\
+                 patch.object(live, "fetch_public", side_effect=new_origin_only), \\
+                 patch("sys.argv", ["live", "--require"]), redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(live.main(), 0)
+            self.assertIn("LIVE_TOOL_STATUS: READY", out.getvalue())
+
     def test_cli_require_refuses_to_claim_publication(self):
         with tempfile.TemporaryDirectory() as tmp:
             cfg = Path(tmp) / "config"
             cfg.mkdir()
             (cfg / "analytics.json").write_text(json.dumps({"ga4_measurement_id": ID}))
             (cfg / "site.json").write_text(json.dumps({"site_url": live.SITE_URL}))
+            (cfg / "cloudflare-publication.json").write_text(json.dumps({"enabled":True,"affiliateSiteRegistered":True,"siteUrl":live.CLOUDFLARE_URL,"mode":"preview"}))
             data = Path(tmp) / "data"
             data.mkdir()
             (data / "products.json").write_text(
