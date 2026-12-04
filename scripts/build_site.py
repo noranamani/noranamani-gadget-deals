@@ -10,7 +10,7 @@ from pathlib import Path
 from affiliate_quality import (displayable, listing_period, merchant_promotion_claim,
                                recommendable, variant_price_uncertain)
 from sim_optimizer import SIM_STYLE, sim_page
-from product_selector import SELECTOR_STYLE, selector_page
+from product_selector import MAX_PER_CATEGORY, SELECTOR_STYLE, selector_page
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
@@ -287,7 +287,7 @@ def layout(site: dict, title: str, body: str, description: str = "",
             '<nav class="guide-box" aria-label="無料比較ツールへの案内">'
             '<h2>条件を指定して商品を探す</h2>'
             '<p>予算上限・最低レビュー件数・比較スコアで掲載候補を絞り込めます。'
-            '各カテゴリの比較可能な商品を最大8件掲載する無料ツールです。</p>'
+            f'各カテゴリの比較可能な商品を最大{MAX_PER_CATEGORY}件掲載する無料ツールです。</p>'
             '<p><a class="category-chip" href="product-selector.html">ガジェット選定・価格比較ツールを使う</a></p>'
         )
         if active_category_id == "mobile-router":
@@ -296,9 +296,7 @@ def layout(site: dict, title: str, body: str, description: str = "",
                 '<p><a class="category-chip" href="sim-optimizer.html">家族の通信費・格安SIM見直し診断</a></p>'
             )
         tools += '</nav>'
-        if "</section>" not in body:
-            raise ValueError("FREE_TOOL_NAV_INSERTION_POINT_MISSING")
-        body = body.replace("</section>", "</section>" + tools, 1)
+        body = body.replace("</section>", "</section>" + tools, 1) if "</section>" in body else body + tools
     tool_jsonld = free_tool_schema(site, active_page, canonical_file,
                                     description or str(site.get("tagline") or ""))
     category_queries = load(CONFIG / "queries.json", [])
