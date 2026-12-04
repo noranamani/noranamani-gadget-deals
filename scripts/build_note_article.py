@@ -15,7 +15,7 @@ DATA = ROOT / "data"
 NOTE = ROOT / "note"
 LATEST = NOTE / "latest"
 ARCHIVE = NOTE / "archive"
-SITE_URL = "https://noranamani.github.io/noranamani-gadget-deals/"
+from build_note_manifest import site_url_for_week
 
 
 def load(path: Path, default):
@@ -217,7 +217,7 @@ def build_article(editorial: dict, products: dict) -> str:
     lines += [
         "比較サイトはこちらです。",
         "",
-        SITE_URL,
+        site_url_for_week(str(editorial.get("weekLabel") or "")),
         "",
         "※この記事には楽天アフィリエイトのリンクが含まれます。価格・在庫・ポイント等は取得時点の情報です。購入前に販売ページをご確認ください。",
         "",
