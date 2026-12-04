@@ -12,13 +12,13 @@ import re
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-SITE_URL = "https://noranamani.github.io/noranamani-gadget-deals/"
+LEGACY_SITE_URL = "https://noranamani.github.io/noranamani-gadget-deals/"
+SITE_URL = "https://noranamani-gadget-deals.pages.dev/"
+CUTOVER_WEEK_END = date(2026, 12, 6)
 WEEK = re.compile(r"^(\d{4})/(\d{2})/(\d{2})[〜～](\d{4})/(\d{2})/(\d{2})$")
 
 
-def build_manifest(root: Path) -> dict:
-    meta = json.loads((root / "data/note-weekly.json").read_text(encoding="utf-8"))
-    label = str(meta.get("weekLabel", ""))
+def parse_week(label: str) -> tuple[date, date]:
     match = WEEK.fullmatch(label)
     if not match:
         raise ValueError("invalid weekLabel")
@@ -26,6 +26,19 @@ def build_manifest(root: Path) -> dict:
     start, end = date(sy, sm, sd), date(ey, em, ed)
     if start.weekday() != 0 or end != start + timedelta(days=6):
         raise ValueError("weekLabel is not a Monday-Sunday week")
+    return start, end
+
+
+def site_url_for_week(label: str) -> str:
+    # Preserve previously frozen articles and their original metadata.
+    _, end = parse_week(label)
+    return SITE_URL if end >= CUTOVER_WEEK_END else LEGACY_SITE_URL
+
+
+def build_manifest(root: Path) -> dict:
+    meta = json.loads((root / "data/note-weekly.json").read_text(encoding="utf-8"))
+    label = str(meta.get("weekLabel", ""))
+    start, end = parse_week(label)
     stamp = datetime.fromisoformat(str(meta.get("generatedAt", "")).replace("Z", "+00:00"))
     if stamp.tzinfo is None or stamp.utcoffset() is None:
         raise ValueError("generatedAt requires timezone")
@@ -36,6 +49,12 @@ def build_manifest(root: Path) -> dict:
         raise ValueError("article title does not match editorial")
     if label not in article or len(article.strip()) < 100:
         raise ValueError("article does not contain its stated week or is empty")
+    source_url = site_url_for_week(label)
+    if end >= CUTOVER_WEEK_END:
+        # Do not rewrite existing content or hash-bearing manifests. Newly
+        # generated weeks must contain exactly the intended site link.
+        if article.splitlines().count(source_url) != 1 or LEGACY_SITE_URL in article:
+            raise ValueError("new note source URL mismatch")
     cover = root / "note/latest/article-cover.png"
     if cover.exists() and cover.read_bytes()[:8] != b"\x89PNG\r\n\x1a\n":
         raise ValueError("invalid cover PNG")
@@ -48,7 +67,7 @@ def build_manifest(root: Path) -> dict:
         "title": title,
         "article_path": "article.md",
         "cover_path": "article-cover.png" if cover.is_file() else None,
-        "source_url": SITE_URL,
+        "source_url": source_url,
         "generated_at": stamp.isoformat(),
     }
 

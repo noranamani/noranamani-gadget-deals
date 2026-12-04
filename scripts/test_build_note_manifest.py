@@ -5,7 +5,8 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from build_note_manifest import build_manifest
+from build_note_manifest import build_manifest, site_url_for_week, SITE_URL, LEGACY_SITE_URL
+from build_note_article import build_article
 
 class ManifestTests(unittest.TestCase):
     def setUp(self):
@@ -29,6 +30,7 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(m["issue_key"],"2026-W42")
         self.assertEqual(m["status"],"ready")
         self.assertIsNone(m["cover_path"])
+        self.assertEqual(m["source_url"], LEGACY_SITE_URL)
     def test_title_mismatch(self):
         self.meta["title"]="違うタイトル"
         self.write_meta()
@@ -43,6 +45,25 @@ class ManifestTests(unittest.TestCase):
         self.meta["generatedAt"]="2026-10-14T04:55:00"
         self.write_meta()
         with self.assertRaisesRegex(ValueError,"timezone"):
+            build_manifest(self.root)
+
+    def test_cutover_preserves_previous_week_and_new_article_matches_manifest(self):
+        self.assertEqual(site_url_for_week("2026/11/23〜2026/11/29"), LEGACY_SITE_URL)
+        self.assertEqual(site_url_for_week("2026/11/30〜2026/12/06"), SITE_URL)
+        self.meta.update(weekLabel="2026/11/30〜2026/12/06",
+                         generatedAt="2026-12-05T21:40:00+00:00",
+                         intro="掲載情報を確認してください。" * 12,
+                         featured=[], points=[], closing="最新の価格は販売ページをご確認ください。",
+                         hashtags=["ガジェット", "価格比較", "楽天市場"])
+        self.write_meta()
+        article = build_article(self.meta, {"categories": [], "stats": {}})
+        self.assertEqual(article.splitlines().count(SITE_URL), 1)
+        self.assertNotIn(LEGACY_SITE_URL, article)
+        p = self.root / "note/latest/article.md"
+        p.write_text(article, encoding="utf-8")
+        self.assertEqual(build_manifest(self.root)["source_url"], SITE_URL)
+        p.write_text(article.replace(SITE_URL, LEGACY_SITE_URL), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "source URL"):
             build_manifest(self.root)
 
 if __name__=="__main__":
