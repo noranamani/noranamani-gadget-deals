@@ -1,0 +1,3 @@
+# 同一公開済み世代で正式移行を完了
+ユーザー承認に基づき、翌日・note実投稿・Search Consoleを待たず、すでにCloudflareで配信中の正常な商品世代をそのまま正式SEOへ昇格。元の取得日時、feed、価格履歴、広告、商品リンクを変えない。正式公開後に全ファイルと実HTTPの無料ツール・GA4・時刻・SEOを確認し、成功してから既存configのmodeをproductionへ変更する。日次取得・noteを維持、旧日次Pages配信は既存PR #43の機構で抑止する。
+同じ成功workflowで新サイト全ページに対応する旧HTMLの固定転送artifactを生成・配信し、旧URLの実HTTPを照合する。旧feed.jsonは静的互換スナップショット（元のupdatedAt・新feedへのmovedTo）を残すため以降更新されない。新feedは通常どおり更新。旧URLからの誘導は新サイトの実公開確認後のみ。旧日次/移行中の失敗で旧サイトを消さない。旧GitHub Pagesの設定は保持、転送は無期限維持。新しい日次の公開receiptは通常の次回処理のみ生成。既存の旧サイト臨時復旧workflowは通常起動しないが、移行後は使用しない。Search Console・楽天登録条件は独立確認。
