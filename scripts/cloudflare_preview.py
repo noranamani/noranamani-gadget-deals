@@ -155,10 +155,13 @@ def prepare(root, bundle, output, previous, source_commit, now):
     if locs != {LEGACY + "/" + page.name for page in pages}:
         raise PipelineError("CF_SITEMAP_PAGE_SET_MISMATCH")
     shutil.copytree(source, output)
-    apply_campaign_banner(root, output)
     if mode == "production":
         apply_production_seo(output, names)
         audit_affiliate_links(load_json(root / "data/products.json"), sorted(output / n for n in names if n.endswith(".html")))
+    # The official campaign uses /hsc/ links, not product /hgc/ links.
+    # Keep the independent product audit strict, then validate and insert the
+    # exact owner-supplied campaign HTML without changing the audited links.
+    apply_campaign_banner(root, output)
     (output / "_headers").write_text(PRODUCTION_HEADERS if mode == "production" else HEADERS, encoding="utf-8", newline="\n")
     write_json(output / "release-status.json", {
         "schemaVersion": 1, "mode": mode, "sourceCommit": source_commit,
