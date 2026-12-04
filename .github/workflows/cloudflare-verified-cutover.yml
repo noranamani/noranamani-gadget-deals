@@ -4,13 +4,36 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/cloudflare-verified-cutover.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/cloudflare-verified-cutover.yml'
+      - 'scripts/cloudflare_diagnose_live.py'
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: gadget-cloudflare-preview
+  group: ${{ github.event_name == 'pull_request' && format('gadget-cutover-pr-{0}', github.event.pull_request.number) || 'gadget-cloudflare-preview' }}
   cancel-in-progress: false
 jobs:
+  diagnose:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - name: Read public HTTP and expected release files only
+        shell: bash
+        run: |
+          git fetch origin refs/heads/cloudflare-release:refs/remotes/origin/cloudflare-release
+          git worktree add --detach "$RUNNER_TEMP/cf-release" refs/remotes/origin/cloudflare-release
+          python -X utf8 scripts/cloudflare_diagnose_live.py "$RUNNER_TEMP/cf-release/site"
   prepare:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
