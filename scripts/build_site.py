@@ -268,6 +268,16 @@ def layout(site: dict, title: str, body: str, description: str = "",
             f'<meta property="og:title" content="{esc(title)} | {site_name}">'
             f'<meta property="og:description" content="{desc}">'
         )
+    if active_page == "home" and canonical_file == "index.html":
+        body += (
+            '<section class="guide-box" aria-labelledby="related-sites-title">'
+            '<h2 id="related-sites-title">おでかけ・暮らしに役立つ関連サイト</h2>'
+            '<p>同じ運営者が公開している無料の情報サイトです。</p>'
+            '<ul><li><a href="https://harima-yorimichi.pages.dev/">はりまよりみち</a>：'
+            '播磨の立ち寄り先、家族旅行のプランと旅行費用の計算。</li>'
+            '<li><a href="https://harima-gacha-navi.pages.dev/">播磨ガチャ入荷ナビ</a>：'
+            '地域別にガチャ店舗の公式情報と新規掲載情報を確認。</li></ul></section>'
+        )
     tool_jsonld = free_tool_schema(site, active_page, canonical_file,
                                     description or str(site.get("tagline") or ""))
     category_queries = load(CONFIG / "queries.json", [])
@@ -501,7 +511,7 @@ def main() -> None:
 
     updated = format_updated_at(products.get("updatedAt"))
     sections.append(f'<p class="updated">最終データ更新: {esc(updated)}</p>')
-    (DOCS / "index.html").write_text(layout(site, "ホーム", ''.join(sections), active_page="home", canonical_file="index.html"), encoding="utf-8")
+    (DOCS / "index.html").write_text(layout(site, "ガジェット価格比較・値下がり情報", ''.join(sections), description="楽天市場の掲載商品を価格・レビュー・価格履歴などで比較。毎日の値下がり候補、条件別比較、無料の通信費診断とガジェット選定ツールを提供します。", active_page="home", canonical_file="index.html"), encoding="utf-8")
 
     active_comparison_files = set()
     comparison_index_cards = []
