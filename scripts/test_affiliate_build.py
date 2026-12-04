@@ -106,8 +106,8 @@ class BuildAnalyticsTests(unittest.TestCase):
             self.assertNotIn("c:pending", deal)
             self.assertNotIn("c:wrong", deal)
             self.assertEqual([x["code"] for x in feed["deals"]], ["c:valid"])
-            # The safe product gate leaves just one comparable SKU; the
-            # validator must not demand a page which the builder withheld.
+            # One eligible SKU is below the normal ranking threshold. Keep
+            # the stable URL and links, but don't force a ranking.
             compare_spec = {
                 "rolloutStartDate": "2026-10-01",
                 "pages": [{
@@ -119,14 +119,37 @@ class BuildAnalyticsTests(unittest.TestCase):
             }
             (cfg / "comparisons.json").write_text(json.dumps(compare_spec))
             build_site.main()
-            self.assertFalse((docs / "comparison-usb-charger-65w.html").exists())
+            comparison_path = docs / "comparison-usb-charger-65w.html"
+            limited = comparison_path.read_text()
+            self.assertIn("上位ランキングを休止", limited)
+            self.assertNotIn("比較スコア上位5件</h2>", limited)
+            self.assertIn('data-affiliate-code="c:valid"', limited)
+            self.assertIn("掲載開始予定", limited)
+            self.assertIn('href="comparison-usb-charger-65w.html"', (docs / "comparisons.html").read_text())
+            self.assertIn("comparison-usb-charger-65w.html</loc>", (docs / "sitemap.xml").read_text())
             with (patch.object(validate, "CONFIG", cfg),
                   patch.object(validate, "DATA", data),
                   patch.object(validate, "DOCS", docs)):
                 validate.main()
+            compare_spec["pages"][0]["includeAnyGroups"] = [["no-such-product-xyz"]]
+            (cfg / "comparisons.json").write_text(json.dumps(compare_spec))
+            build_site.main()
+            empty = comparison_path.read_text()
+            self.assertIn("現在、この条件に一致する掲載商品を確認中", empty)
+            self.assertNotIn('data-affiliate-code=', empty)
+            self.assertNotIn("比較スコア上位5件</h2>", empty)
+            with (patch.object(validate, "CONFIG", cfg),
+                  patch.object(validate, "DATA", data),
+                  patch.object(validate, "DOCS", docs)):
+                validate.main()
+                comparison_path.unlink()
+                with self.assertRaisesRegex(SystemExit, "COMPARISON_PAGE_SET_MISMATCH"):
+                    validate.main()
+            compare_spec["pages"][0]["includeAnyGroups"] = [["65w"]]
             compare_spec["pages"][0]["minComparableProducts"] = 1
             (cfg / "comparisons.json").write_text(json.dumps(compare_spec))
             build_site.main()
+            self.assertIn("比較スコア上位5件</h2>", comparison_path.read_text())
             detail = (docs / "comparison-usb-charger-65w.html").read_text()
             self.assertIn(
                 '<link rel="canonical" href="https://example.invalid/comparison-usb-charger-65w.html">',

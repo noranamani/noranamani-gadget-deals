@@ -1,0 +1,28 @@
+# Cloudflare Pages並行公開・楽天広告導入（2026-12-04）
+目的：無料枠内で広告・収益化に適した正式公開先へ段階移行する。既存のWindows 06:10取得、06:30編集、日曜note、価格履歴、API登録IP、認証情報、GitHub Pagesは変更しない。mainのconfig/site.jsonは収集世代のSHAと結び付いているので変更しない。
+
+## 初期プロジェクト設定（所有者のCloudflare操作）
+Workers & Pages > Pages > Gitリポジトリに接続。GitHub Appの許可対象に noranamani/noranamani-gadget-deals を追加。
+- Project name: noranamani-gadget-deals（利用可能な場合）
+- Production branch: cloudflare-release（mainではない）
+- Framework preset: None
+- Build command: 空欄（ビルド不要）
+- Build output directory: site
+- Root directory: 空欄
+- Preview deployments: None（無効）
+- Freeのまま。広告やAnalyticsはまだ追加しない。
+このブランチの初期版は広告・商品リンクなしの準備ページだけ。実URLを確認する。想定URLと異なる場合は先にconfig・検証先をレビューして修正する。旧サイトを停止しない。
+
+## 楽天と初期公開
+新URLを楽天アフィリエイトのサイト情報に登録し、楽天ウェブサービスのアプリ登録条件を確認する。Affiliate ID/Access Key/トークンはチャット・GitHubに貼らない。登録とURLが確認できてから config/cloudflare-publication.json の affiliateSiteRegistered,enabled を両方 true にする。初期状態は両方false。楽天APIの取得・認証・期限を変更しない。
+
+独立したCloudflare release workflowは当日06:50以降、3時間鮮度・商品/履歴/設定/編集のハッシュ・affiliate確認期限を既存publication_pipelineで検証し、同一の生成済みサイトbundleのみをcopyする。mainに商品/編集/noteを書き込まない。releaseブランチのみ非force push。同日同世代は再commitせず公開検証だけ。日曜note commitなどでmainが進んだ場合は既存ガードで停止し、次の定期起動で回復。初回実データ反映は鮮度条件を満たす次の実行。過去データを現在扱いにしない。公開先はnoindex、canonicalとsitemapは旧URL維持。Cloudflareは静的ファイルだけを配信。全HTML・feed・CSSをGETして元のbytesとnoindexを照合する。Cloudflare Web Analyticsの自動挿入等のHTML変換は初回検証まで有効にしない。ダッシュボードで最新commitのデプロイ完了も確認。GitHub Appがbotによるpushを受け付けるかは実環境で検証する。
+
+## 次段階（未実施）
+- 並行運用と実際の公開検証が通ったら、Cloudflare用canonical、OG、WebApplication JSON-LD、sitemap、robotsを整合させる。既存のnoteリンク、GA4ホスト別計測、Search Console登録も検証する。旧公開先に新サイトの案内/canonicalを設定し、安定確認後に旧側の収益化サイト配信を止める。Windows側site_configハッシュを無条件で書き換えない。
+- 楽天アフィリエイト管理画面で公式の自動更新バナー（イチオシ企画等）を選び、正規のHTML素材を確認。元の商品リンク・画像・ID・成果報酬帰属を変更しない。提供素材を加工・推測せず、広告枠外のPR表記、適切な開示、外部スクリプト・Cookie等を確認する。未確認の広告コードは挿入しない。まず1枠でGA4の既存 affiliate_click と成果報酬レポートを比較する。AdSenseは後から追加申請。
+- 12/16 00:00 JSTの既存affiliate確認期限は別途本人確認。移行を理由に延長しない。
+
+## テスト
+python -X utf8 -m unittest discover -s scripts -p "test_*.py" -v
+初期プロジェクト作成後、Cloudflare gadget preview release の workflow_dispatch verify_only=true で準備ページの全ファイルとnoindexを読取検証する。承認前の実データ公開なし。
