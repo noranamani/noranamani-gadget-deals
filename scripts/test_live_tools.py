@@ -225,8 +225,8 @@ class LiveReadinessTests(unittest.TestCase):
             def new_origin_only(name, *, site_url):
                 self.assertEqual(site_url, live.CLOUDFLARE_URL)
                 return rows[name]
-            with patch.object(live, "ROOT", Path(tmp)), \\
-                 patch.object(live, "fetch_public", side_effect=new_origin_only), \\
+            with patch.object(live, "ROOT", Path(tmp)), \
+                 patch.object(live, "fetch_public", side_effect=new_origin_only), \
                  patch("sys.argv", ["live", "--require"]), redirect_stdout(io.StringIO()) as out:
                 self.assertEqual(live.main(), 0)
             self.assertIn("LIVE_TOOL_STATUS: READY", out.getvalue())
