@@ -1,0 +1,128 @@
+name: Complete verified Cloudflare cutover and legacy redirects
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/cloudflare-verified-cutover.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: gadget-cloudflare-preview
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - name: Verify the currently deployed real snapshot before promotion
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(python -X utf8 scripts/cloudflare_preview.py check-config)" = enabled
+          git fetch origin refs/heads/cloudflare-release:refs/remotes/origin/cloudflare-release
+          git worktree add --detach "$RUNNER_TEMP/cf-release" refs/remotes/origin/cloudflare-release
+          python -X utf8 scripts/cloudflare_preview.py verify --output "$RUNNER_TEMP/cf-release/site"
+      - name: Promote the same product generation, with original timestamps
+        shell: bash
+        run: |
+          set -euo pipefail
+          release="$RUNNER_TEMP/cf-release"
+          mode="$(python -c 'import json,sys;print(json.load(open(sys.argv[1]))["mode"])' "$release/site/release-status.json")"
+          if [ "$mode" = preview ]; then
+            python -X utf8 scripts/cloudflare_cutover.py promote --site "$release/site" --output "$RUNNER_TEMP/cf-production"
+            rm -rf -- "$release/site"
+            mv "$RUNNER_TEMP/cf-production" "$release/site"
+            git -C "$release" add -A -- site
+            git -C "$release" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Promote verified Cloudflare site without changing product generation"
+            git -C "$release" push origin HEAD:refs/heads/cloudflare-release
+          else
+            test "$mode" = production
+          fi
+      - name: Verify production HTTP, SEO, GA4, free tools and source timestamps
+        run: |
+          python -X utf8 scripts/cloudflare_preview.py verify --output "$RUNNER_TEMP/cf-release/site"
+          python -X utf8 scripts/cloudflare_cutover.py verify-production --site "$RUNNER_TEMP/cf-release/site"
+      - name: Make Cloudflare the official daily destination only after live verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          git merge --ff-only origin/main
+          python -X utf8 scripts/cloudflare_cutover.py activate
+          git add config/cloudflare-publication.json
+          if ! git diff --cached --quiet; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Activate verified Cloudflare production destination"
+            git push origin HEAD:refs/heads/main
+          fi
+      - name: Prepare legacy redirects from the verified production page list
+        run: python -X utf8 scripts/cloudflare_cutover.py redirects --site "$RUNNER_TEMP/cf-release/site" --output "$RUNNER_TEMP/legacy"
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b
+        with:
+          path: ${{ runner.temp }}/legacy
+      - name: Confirm Pages redirect artifact is available
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -X utf8 scripts/check_pages_artifact_ready.py
+  deploy:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: gadget-production-publication
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - name: Confirm new official destination and existing artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(python -X utf8 scripts/cloudflare_receipt.py target)" = cloudflare
+          python -X utf8 scripts/check_pages_artifact_ready.py
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b
+      - id: deployment
+        name: Publish legacy redirect-only Pages
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e
+  verify:
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - name: Verify all actual legacy redirects
+        shell: bash
+        run: |
+          git fetch origin refs/heads/cloudflare-release:refs/remotes/origin/cloudflare-release
+          git worktree add --detach "$RUNNER_TEMP/cf-release" refs/remotes/origin/cloudflare-release
+          python -X utf8 scripts/cloudflare_cutover.py verify-legacy --site "$RUNNER_TEMP/cf-release/site"
