@@ -1,3 +1,4 @@
 User-agent: *
 Allow: /
 Sitemap: https://noranamani.github.io/noranamani-gadget-deals/sitemap.xml
+# Retry Cloudflare deployment of the unchanged published product generation.
