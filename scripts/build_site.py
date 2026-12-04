@@ -279,6 +279,26 @@ def layout(site: dict, title: str, body: str, description: str = "",
             '<li><a href="https://harima-gacha-navi.pages.dev/">播磨ガチャ入荷ナビ</a>：'
             '地域別にガチャ店舗の公式情報と新規掲載情報を確認。</li></ul></section>'
         )
+    # Visitors arriving directly from search may never see the home page.
+    # Offer the existing tools beside the comparison task without adding tracking
+    # parameters, changing product links, or exposing any user-entered values.
+    if active_category_id or active_page in {"comparisons", "deals", "price-drops"} or canonical_file == "categories.html":
+        tools = (
+            '<nav class="guide-box" aria-label="無料比較ツールへの案内">'
+            '<h2>条件を指定して商品を探す</h2>'
+            '<p>予算上限・最低レビュー件数・比較スコアで掲載候補を絞り込めます。'
+            '各カテゴリの比較可能な商品を最大8件掲載する無料ツールです。</p>'
+            '<p><a class="category-chip" href="product-selector.html">ガジェット選定・価格比較ツールを使う</a></p>'
+        )
+        if active_category_id == "mobile-router":
+            tools += (
+                '<p>回線契約の料金も見直す場合は、現在の契約と乗り換え候補の初年度総額を比較できます。</p>'
+                '<p><a class="category-chip" href="sim-optimizer.html">家族の通信費・格安SIM見直し診断</a></p>'
+            )
+        tools += '</nav>'
+        if "</section>" not in body:
+            raise ValueError("FREE_TOOL_NAV_INSERTION_POINT_MISSING")
+        body = body.replace("</section>", "</section>" + tools, 1)
     tool_jsonld = free_tool_schema(site, active_page, canonical_file,
                                     description or str(site.get("tagline") or ""))
     category_queries = load(CONFIG / "queries.json", [])
