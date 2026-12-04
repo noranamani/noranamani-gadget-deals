@@ -77,6 +77,19 @@ class BuildAnalyticsTests(unittest.TestCase):
             wireless = (docs / "category-wireless-charger.html").read_text()
             deal = (docs / "deals.html").read_text()
             feed = json.loads((docs / "feed.json").read_text())
+            # Search landing pages expose a tool CTA beyond the global sidebar.
+            marker = 'aria-label="無料比較ツールへの案内"'
+            for page in (usb, router, wireless, deal,
+                         (docs / "comparisons.html").read_text(),
+                         (docs / "categories.html").read_text(),
+                         (docs / "price-drops.html").read_text()):
+                self.assertEqual(page.count(marker), 1)
+                self.assertIn('href="product-selector.html">ガジェット選定・価格比較ツールを使う', page)
+                self.assertLess(page.index(marker), page.index("</main>"))
+            self.assertIn('href="sim-optimizer.html">家族の通信費・格安SIM見直し診断', router)
+            self.assertNotIn('href="sim-optimizer.html">家族の通信費・格安SIM見直し診断', usb)
+            for page in (index, sim, selector):
+                self.assertNotIn(marker, page)
             self.assertIn("仕様・表示価格要確認", usb)
             self.assertIn("掲載開始前", usb)
             self.assertIn('data-affiliate-code="c:valid"', usb)
@@ -126,6 +139,8 @@ class BuildAnalyticsTests(unittest.TestCase):
             self.assertIn('data-affiliate-code="c:valid"', limited)
             self.assertIn("掲載開始予定", limited)
             self.assertIn('href="comparison-usb-charger-65w.html"', (docs / "comparisons.html").read_text())
+            self.assertIn('aria-label="無料比較ツールへの案内"',
+                          (docs / "comparison-usb-charger-65w.html").read_text())
             self.assertIn("comparison-usb-charger-65w.html</loc>", (docs / "sitemap.xml").read_text())
             with (patch.object(validate, "CONFIG", cfg),
                   patch.object(validate, "DATA", data),
