@@ -1,4 +1,4 @@
-"""Prepare a separate, non-indexable Cloudflare release from a validated site bundle.
+"""Prepare a separate Cloudflare release from a validated site bundle.
 
 No Rakuten API, note, Cloudflare credentials or legacy Pages writes. A release
 branch contains only reviewed static output, not the working repository.
@@ -30,6 +30,7 @@ LEGACY = "https://noranamani.github.io/noranamani-gadget-deals"
 STATIC = {"assets/style.css", "feed.json", "robots.txt", "sitemap.xml"}
 REQUIRED = STATIC | {"index.html", "sim-optimizer.html", "product-selector.html", "comparisons.html", "privacy.html", "methodology.html", "categories.html", "deals.html", "price-drops.html"}
 HEADERS = "/*\n  X-Robots-Tag: noindex\n"
+PRODUCTION_HEADERS = "/release-status.json\n  X-Robots-Tag: noindex\n"
 MAX_BYTES = 8_000_000
 
 
@@ -37,7 +38,7 @@ def config(root):
     cfg = load_json(root / "config/cloudflare-publication.json")
     if (not isinstance(cfg, dict) or set(cfg) != {"enabled", "affiliateSiteRegistered", "siteUrl", "mode"}
             or type(cfg["enabled"]) is not bool or type(cfg["affiliateSiteRegistered"]) is not bool
-            or cfg["siteUrl"] != SITE or cfg["mode"] != "preview"
+            or cfg["siteUrl"] != SITE or cfg["mode"] not in {"preview", "production"}
             or (cfg["enabled"] and not cfg["affiliateSiteRegistered"])):
         raise PipelineError("CF_CONFIG_INVALID_OR_SITE_NOT_REGISTERED")
     return cfg
@@ -55,11 +56,13 @@ def paths_in(directory):
     return result
 
 
-def check_previous(previous, collected, product_hash):
+def check_previous(previous, collected, product_hash, mode="preview"):
     if previous == {"schemaVersion": 1, "mode": "setup"}:
+        if mode == "production":
+            raise PipelineError("CF_VERIFIED_PREVIEW_REQUIRED")
         return True
     if (not isinstance(previous, dict) or set(previous) != {"schemaVersion", "mode", "sourceCommit", "collectedAt", "productsSha256"}
-            or previous["schemaVersion"] != 1 or previous["mode"] != "preview"
+            or previous["schemaVersion"] != 1 or previous["mode"] not in {"preview", "production"}
             or not valid_sha(previous["sourceCommit"])
             or not re.fullmatch(r"[0-9a-f]{64}", str(previous["productsSha256"]))):
         raise PipelineError("CF_PREVIOUS_RELEASE_INVALID")
@@ -69,12 +72,52 @@ def check_previous(previous, collected, product_hash):
     if old.astimezone(JST).date() == collected.astimezone(JST).date():
         if old != collected or previous["productsSha256"] != product_hash:
             raise PipelineError("CF_SAME_DAY_GENERATION_CONFLICT")
+        if previous["mode"] != mode:
+            raise PipelineError("CF_MODE_CHANGE_REQUIRES_NEW_GENERATION")
         return False  # exact generation already copied; verify, never rewrite.
     return True
 
 
+def canonical_url(name):
+    if not re.fullmatch(r"[a-z0-9-]+\.html", name):
+        raise PipelineError("CF_CANONICAL_PATH_INVALID")
+    return SITE + "/" + ("" if name == "index.html" else name[:-5])
+
+
+def apply_production_seo(output, names):
+    """Change only the isolated copy, never site config, products or the bundle."""
+    for name in sorted(n for n in names if n.endswith(".html")):
+        page = output / name
+        old = LEGACY + "/" + name
+        new = canonical_url(name)
+        html = page.read_text(encoding="utf-8")
+        if html.count(f'<link rel="canonical" href="{old}">') != 1:
+            raise PipelineError("CF_LEGACY_CANONICAL_MISMATCH")
+        # Exact page URL used by canonical, Open Graph, and WebApplication JSON-LD.
+        html = html.replace(old + '"', new + '"').replace(old + '#webapp"', new + '#webapp"')
+        page.write_text(html, encoding="utf-8")
+    sitemap = output / "sitemap.xml"
+    tree = ET.parse(sitemap)
+    for node in tree.getroot().iter():
+        if node.tag.rsplit("}", 1)[-1] == "loc":
+            if not node.text or not node.text.startswith(LEGACY + "/"):
+                raise PipelineError("CF_SITEMAP_PAGE_SET_MISMATCH")
+            node.text = canonical_url(node.text.removeprefix(LEGACY + "/"))
+    # Keep the sitemap namespace canonical rather than emitting ns0 prefixes.
+    ET.register_namespace("", "http://www.sitemaps.org/schemas/sitemap/0.9")
+    tree.write(sitemap, encoding="utf-8", xml_declaration=True)
+    robots = output / "robots.txt"
+    text = robots.read_text(encoding="utf-8")
+    old = "Sitemap: " + LEGACY + "/sitemap.xml"
+    if text.count(old) != 1:
+        raise PipelineError("CF_LEGACY_ROBOTS_MISMATCH")
+    robots.write_text(text.replace(old, "Sitemap: " + SITE + "/sitemap.xml"), encoding="utf-8")
+
+
 def prepare(root, bundle, output, previous, source_commit, now):
-    if not config(root)["enabled"]:
+    cfg = config(root)
+    mode = cfg["mode"]
+    if not cfg["enabled"]:
         raise PipelineError("CF_PREVIEW_DISABLED")
     local = now.astimezone(JST)
     if (local.hour, local.minute) < (6, 50):
@@ -86,7 +129,7 @@ def prepare(root, bundle, output, previous, source_commit, now):
     status = load_json(root / "data/collection-status.json")
     collected = timestamp(status["collectedAt"])
     product_hash = status["productsSha256"]
-    if not check_previous(previous, collected, product_hash):
+    if not check_previous(previous, collected, product_hash, mode):
         return False
     source = bundle / "docs"
     names = paths_in(source)
@@ -113,9 +156,12 @@ def prepare(root, bundle, output, previous, source_commit, now):
         raise PipelineError("CF_SITEMAP_PAGE_SET_MISMATCH")
     shutil.copytree(source, output)
     apply_campaign_banner(root, output)
-    (output / "_headers").write_text(HEADERS, encoding="utf-8", newline="\n")
+    if mode == "production":
+        apply_production_seo(output, names)
+        audit_affiliate_links(load_json(root / "data/products.json"), sorted(output / n for n in names if n.endswith(".html")))
+    (output / "_headers").write_text(PRODUCTION_HEADERS if mode == "production" else HEADERS, encoding="utf-8", newline="\n")
     write_json(output / "release-status.json", {
-        "schemaVersion": 1, "mode": "preview", "sourceCommit": source_commit,
+        "schemaVersion": 1, "mode": mode, "sourceCommit": source_commit,
         "collectedAt": status["collectedAt"], "productsSha256": product_hash,
     })
     return True
@@ -150,14 +196,26 @@ def verify_public(directory, fetcher=fetch):
     names = paths_in(directory)
     if not {"index.html", "_headers", "release-status.json"} <= names:
         raise PipelineError("CF_RELEASE_FILES_MISSING")
-    if (directory / "_headers").read_bytes() != HEADERS.encode("utf-8"):
+    status = load_json(directory / "release-status.json")
+    mode = status.get("mode")
+    if mode not in {"setup", "preview", "production"}:
+        raise PipelineError("CF_RELEASE_MODE_INVALID")
+    expected = PRODUCTION_HEADERS if mode == "production" else HEADERS
+    if (directory / "_headers").read_bytes() != expected.encode("utf-8"):
         raise PipelineError("CF_RELEASE_HEADERS_MISMATCH")
     for name in sorted(names - {"_headers"}):
         raw, robots = fetcher(name)
         if raw != (directory / name).read_bytes():
             raise PipelineError("CF_LIVE_BYTES_MISMATCH")
-        if name.endswith(".html") and "noindex" not in robots.lower():
-            raise PipelineError("CF_PREVIEW_NOINDEX_MISSING")
+        if name.endswith(".html"):
+            if mode != "production" and "noindex" not in robots.lower():
+                raise PipelineError("CF_PREVIEW_NOINDEX_MISSING")
+            if mode == "production":
+                if "noindex" in robots.lower():
+                    raise PipelineError("CF_PRODUCTION_NOINDEX_PRESENT")
+                html = raw.decode("utf-8")
+                if f'<link rel="canonical" href="{canonical_url(name)}">' not in html or re.search(r'<meta[^>]+(?:name=["\']robots["\'][^>]*noindex|http-equiv=["\']refresh)', html, re.I):
+                    raise PipelineError("CF_PRODUCTION_CANONICAL_OR_ROBOTS_INVALID")
     return len(names) - 1
 
 

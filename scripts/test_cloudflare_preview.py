@@ -86,6 +86,40 @@ class CloudflarePreviewTests(unittest.TestCase):
         with self.assertRaisesRegex(PipelineError, "CF_SAME_DAY_GENERATION_CONFLICT"):
             self.prepare()
 
+    def test_production_requires_preview_and_new_generation(self):
+        path = self.root / "config/cloudflare-publication.json"
+        cfg = json.loads(path.read_text(encoding="utf-8"))
+        write_json(path, {**cfg, "mode": "production"})
+        with self.assertRaisesRegex(PipelineError, "CF_VERIFIED_PREVIEW_REQUIRED"):
+            self.prepare()
+        self.previous = {"schemaVersion": 1, "mode": "preview", "sourceCommit": self.source,
+                         "collectedAt": self.status["collectedAt"], "productsSha256": self.product_hash}
+        with self.assertRaisesRegex(PipelineError, "CF_MODE_CHANGE_REQUIRES_NEW_GENERATION"):
+            self.prepare()
+        self.previous["collectedAt"] = (self.now - timedelta(days=1)).isoformat()
+        for name in ("index.html", "sim-optimizer.html"):
+            page = self.docs / name
+            old = cf.LEGACY + "/" + name
+            page.write_text(f'<html><head><link rel="canonical" href="{old}"><meta property="og:url" content="{old}"><script type="application/ld+json">{{"url":"{old}","@id":"{old}#webapp"}}</script></head><body>Test</body></html>', encoding="utf-8")
+        (self.docs / "robots.txt").write_text("User-agent: *\nAllow: /\nSitemap: " + cf.LEGACY + "/sitemap.xml\n", encoding="utf-8")
+        self.manifest()
+        self.assertTrue(self.prepare())
+        self.assertEqual(json.loads((self.output / "release-status.json").read_text(encoding="utf-8"))["mode"], "production")
+        self.assertEqual((self.output / "_headers").read_text(encoding="utf-8"), cf.PRODUCTION_HEADERS)
+        for name in ("index.html", "sim-optimizer.html"):
+            expected = cf.canonical_url(name)
+            actual = (self.output / name).read_text(encoding="utf-8")
+            self.assertIn(f'<link rel="canonical" href="{expected}">', actual)
+            self.assertIn(f'<meta property="og:url" content="{expected}">', actual)
+            self.assertIn(f'"@id":"{expected}#webapp"', actual)
+            self.assertIn(cf.LEGACY, (self.docs / name).read_text(encoding="utf-8"))
+        self.assertNotIn(cf.LEGACY, (self.output / "sitemap.xml").read_text(encoding="utf-8"))
+        self.assertIn(cf.SITE + "/sitemap.xml", (self.output / "robots.txt").read_text(encoding="utf-8"))
+        self.assertEqual((self.docs / "feed.json").read_bytes(), (self.output / "feed.json").read_bytes())
+        self.assertEqual(cf.verify_public(self.output, lambda n: ((self.output / n).read_bytes(), "")), len(cf.REQUIRED) + 1)
+        with self.assertRaisesRegex(PipelineError, "CF_PRODUCTION_NOINDEX_PRESENT"):
+            cf.verify_public(self.output, lambda n: ((self.output / n).read_bytes(), "noindex"))
+
     def test_disabled_and_unregistered_rejected(self):
         path = self.root / "config/cloudflare-publication.json"
         cfg = json.loads(path.read_text(encoding="utf-8"))
