@@ -1,8 +1,0 @@
-__pycache__/
-*.pyc
-.DS_Store
-.env
-*.log
-pipeline-local.json
-affiliate-proof.json
-pipeline-runtime/
