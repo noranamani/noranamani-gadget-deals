@@ -1,4 +1,7 @@
 {
   "schemaVersion": 1,
-  "mode": "setup"
+  "mode": "preview",
+  "sourceCommit": "f3077bdeb762d10718f8f5478e24706611e704e7",
+  "collectedAt": "2026-12-03T21:10:06.280659Z",
+  "productsSha256": "60defb3ba1e1a7d4012f5cb65071954a275bdb5b7c6fe9dd5ab3d0d20c91e380"
 }
