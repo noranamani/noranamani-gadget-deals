@@ -35,7 +35,14 @@ jobs:
         run: |
           echo "source_commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "weekday_jst=$(TZ=Asia/Tokyo date +%u)" >> "$GITHUB_OUTPUT"
+      - id: target
+        name: Select the official destination from the validated publication config
+        run: |
+          target="$(python -X utf8 scripts/cloudflare_receipt.py target)"
+          echo "target=$target" >> "$GITHUB_OUTPUT"
+        shell: bash
       - id: gate
+        if: steps.target.outputs.target == 'github'
         name: Require current editorial and no successful publication today
         env:
           GH_TOKEN: ${{ github.token }}

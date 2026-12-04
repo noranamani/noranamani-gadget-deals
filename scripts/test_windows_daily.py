@@ -197,6 +197,28 @@ class OrchestrationTests(unittest.TestCase):
             collect.assert_not_called()
             return result
 
+    def test_cloudflare_sunday_site_observation_is_independent_of_note_persistence(self):
+        def observed(source, bundle, destination, *args):
+            write_json(destination/'windows-release-receipt.json', {"fixture": True})
+            return 722
+        with patch('run_windows_daily.cloudflare_receipt.official', return_value=True), \
+                patch('run_windows_daily.cloudflare_receipt.observe', side_effect=observed):
+            result = self.run_pipeline()
+        self.assertEqual(result['publicationRunId'], 722)
+        self.assertTrue(result['publicationVerified'])
+        self.api.dispatch.assert_not_called()
+        self.assertFalse((self.cfg['runtime_dir']/'daily/dispatch').exists())
+
+    def test_cloudflare_timeout_preserves_validated_note_artifacts_without_dispatch(self):
+        with patch('run_windows_daily.cloudflare_receipt.official', return_value=True), \
+                patch('run_windows_daily.cloudflare_receipt.observe', side_effect=PipelineError('CF_LIVE_TIMEOUT')):
+            with self.assertRaisesRegex(PipelineError, 'CF_LIVE_TIMEOUT'):
+                self.run_pipeline()
+        stages = load_json(next((self.cfg['runtime_dir']/'daily/state').glob('*.json')))['stages']
+        self.assertEqual(stages['note_materials']['status'], 'succeeded')
+        self.assertNotEqual(stages['publication']['status'], 'succeeded')
+        self.api.dispatch.assert_not_called()
+
     def test_complete_sunday_reuses_collection_builds_real_artifacts_dispatches_once(self):
         protected = {name: digest(self.root/name) for name in (
             'data/products.json', 'data/history.json', 'data/collection-status.json',

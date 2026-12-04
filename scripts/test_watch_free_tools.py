@@ -128,6 +128,8 @@ class IndependentFreeToolsWatchTests(unittest.TestCase):
             config.mkdir()
             (config / "analytics.json").write_text(json.dumps({"ga4_measurement_id": ID}))
             (config / "site.json").write_text(json.dumps({"site_url": watch.SITE_URL}))
+            (config / "cloudflare-publication.json").write_text(json.dumps({
+                "siteUrl": watch.SITE, "enabled": True, "mode": "preview", "affiliateSiteRegistered": True}))
             rows = snapshots()
             with patch.object(watch, "ROOT", root), \
                  patch.object(watch, "fetch_public", side_effect=rows.__getitem__), \

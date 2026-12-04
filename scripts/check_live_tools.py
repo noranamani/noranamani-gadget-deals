@@ -39,10 +39,21 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def fetch_public(name: str) -> Response:
+CLOUDFLARE_URL = "https://noranamani-gadget-deals.pages.dev"
+
+
+def public_url(site_url, name):
+    if site_url == CLOUDFLARE_URL:
+        return site_url + "/" + ("" if name == "index.html" else name.removesuffix(".html"))
+    if site_url != SITE_URL:
+        raise ValueError("SITE_URL_MISMATCH")
+    return site_url + "/" + name
+
+
+def fetch_public(name: str, *, site_url=SITE_URL) -> Response:
     if name not in FILES + SOURCE_FILES:
         raise ValueError("FILE_NOT_ALLOWED")
-    url = SITE_URL + ("/" if name == "index.html" else "/" + name)
+    url = site_url + "/" if name == "index.html" and site_url == SITE_URL else public_url(site_url, name)
     request = urllib.request.Request(
         url,
         headers={"User-Agent": "noranamani-public-tool-readiness/1.0",
@@ -67,7 +78,7 @@ def fetch_public(name: str) -> Response:
         return Response(exc.code, "", "")
 
 
-def inspect_page(name: str, response: Response, measurement_id: str) -> str:
+def inspect_page(name: str, response: Response, measurement_id: str, *, site_url=SITE_URL) -> str:
     """Fixed reason codes only. Do not reflect HTTP response bodies to logs."""
     if response.status != 200:
         return "HTTP_" + str(response.status) if 100 <= response.status <= 599 else "HTTP_UNEXPECTED"
@@ -83,7 +94,7 @@ def inspect_page(name: str, response: Response, measurement_id: str) -> str:
         except ET.ParseError:
             return "SITEMAP_XML_INVALID"
         for tool in FILES[1:3]:
-            if SITE_URL + "/" + tool not in locs:
+            if public_url(site_url, tool) not in locs:
                 return "SITEMAP_TOOL_MISSING"
         return "READY"
     if response.mime not in ("text/html", "application/xhtml+xml"):
@@ -92,7 +103,7 @@ def inspect_page(name: str, response: Response, measurement_id: str) -> str:
         return "META_DESCRIPTION_MISSING"
     if re.search(r'<meta[^>]*name="robots"[^>]*content="[^"]*noindex', response.body, re.I):
         return "ROBOTS_NOINDEX_PRESENT"
-    expected_canonical = SITE_URL + "/" + name
+    expected_canonical = public_url(site_url, name)
     if '<link rel="canonical" href="' + expected_canonical + '">' not in response.body:
         return "CANONICAL_MISMATCH"
     if response.body.count("https://www.googletagmanager.com/gtag/js?id=" + measurement_id) != 1:
@@ -125,19 +136,19 @@ def inspect_page(name: str, response: Response, measurement_id: str) -> str:
     return "READY"
 
 
-def inspect_site(get, measurement_id: str) -> dict[str, str]:
+def inspect_site(get, measurement_id: str, *, site_url=SITE_URL) -> dict[str, str]:
     if not re.fullmatch(r"G-[A-Z0-9]{6,16}", measurement_id):
         raise ValueError("GA4_ID_INVALID")
     result = {}
     for name in FILES:
         try:
-            result[name] = inspect_page(name, get(name), measurement_id)
+            result[name] = inspect_page(name, get(name), measurement_id, site_url=site_url)
         except (OSError, TimeoutError, ValueError, urllib.error.URLError):
             result[name] = "HTTP_UNAVAILABLE"
     return result
 
 
-def inspect_current_snapshot(get, expected_updated_at: str) -> dict[str, str]:
+def inspect_current_snapshot(get, expected_updated_at: str, *, site_url=SITE_URL) -> dict[str, str]:
     """Verify the actual full-price publication, never just two live tool pages.
 
     The deployed JSON feed and the visible home update marker must agree with
@@ -177,7 +188,7 @@ def inspect_current_snapshot(get, expected_updated_at: str) -> dict[str, str]:
         robots = get("robots.txt")
         if robots.status != 200:
             results["robots.txt"] = "ROBOTS_NOT_200"
-        elif ("Sitemap: " + SITE_URL + "/sitemap.xml") not in robots.body:
+        elif ("Sitemap: " + site_url + "/sitemap.xml") not in robots.body:
             results["robots.txt"] = "ROBOTS_SITEMAP_MISSING"
         elif re.search(r"(?im)^\s*Disallow:\s*/\s*$", robots.body):
             results["robots.txt"] = "ROBOTS_BLOCKS_SITE"

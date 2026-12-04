@@ -93,7 +93,7 @@ class PublicationAPI:
         return 'PublicationAPI([REDACTED])'
 
     def call(self, path, body=None):
-        allowed_get = re.fullmatch(r'actions/(?:workflows/windows-daily-publish\.yml/runs|runs/[0-9]+(?:/jobs)?)(?:\?[^\r\n#]*)?', path)
+        allowed_get = re.fullmatch(r'actions/(?:workflows/(?:windows-daily-publish|cloudflare-preview-release)\.yml/runs|runs/[0-9]+(?:/jobs)?)(?:\?[^\r\n#]*)?', path)
         if (body is None and not allowed_get) or (body is not None and (
                 path != 'actions/workflows/'+WORKFLOW+'/dispatches' or body != {'ref': 'main'})):
             raise PipelineError('PUBLICATION_API_CONTEXT_INVALID')

@@ -15,6 +15,9 @@ import time
 import urllib.error
 from pathlib import Path
 
+from cloudflare_preview import SITE
+from cloudflare_receipt import official
+from pipeline_common import PipelineError
 from check_live_tools import FILES, SITE_URL, fetch_public, inspect_page
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,7 +25,7 @@ TOOLS = ("sim-optimizer.html", "product-selector.html")
 REPORT_FILES = ("index.html",) + TOOLS + ("sitemap.xml",)
 
 
-def inspect_availability(get, measurement_id: str) -> dict[str, str]:
+def inspect_availability(get, measurement_id: str, *, site_url=SITE_URL) -> dict[str, str]:
     """Allow the intentionally historic home, but require live working tools.
 
     The historic 11/19 homepage intentionally lacks modern canonical/GA4
@@ -47,7 +50,7 @@ def inspect_availability(get, measurement_id: str) -> dict[str, str]:
                 else:
                     reason = "READY"
             else:
-                reason = inspect_page(name, response, measurement_id)
+                reason = inspect_page(name, response, measurement_id, site_url=site_url)
             report[name] = reason
         except (OSError, TimeoutError, ValueError, urllib.error.URLError):
             report[name] = "HTTP_UNAVAILABLE"
@@ -65,12 +68,12 @@ def config() -> str:
 
 
 def check_with_retry(get, measurement_id: str, attempts: int = 3,
-                     interval: float = 20, pause=time.sleep) -> dict[str, str]:
+                     interval: float = 20, pause=time.sleep, *, site_url=SITE_URL) -> dict[str, str]:
     if not 1 <= attempts <= 8 or not 0 <= interval <= 30:
         raise ValueError("WATCH_RETRY_CONFIG_INVALID")
     report = {}
     for attempt in range(attempts):
-        report = inspect_availability(get, measurement_id)
+        report = inspect_availability(get, measurement_id, site_url=site_url)
         if all(code == "READY" for code in report.values()):
             break
         if attempt + 1 < attempts:
@@ -104,8 +107,11 @@ def main() -> int:
     args = parser.parse_args()
     try:
         mid = config()
-        result = check_with_retry(fetch_public, mid, args.attempts, args.interval)
-    except (OSError, ValueError, TypeError, AttributeError, json.JSONDecodeError):
+        site_url = SITE if official(ROOT) else SITE_URL
+        fetch = fetch_public if site_url == SITE_URL else lambda name: fetch_public(name, site_url=SITE)
+        result = check_with_retry(fetch, mid,
+                                  args.attempts, args.interval, site_url=site_url)
+    except (PipelineError, OSError, ValueError, TypeError, AttributeError, json.JSONDecodeError):
         print("TOOL_HEALTH_STATUS: CONFIG_OR_IO_ERROR")
         return 2
     return 0 if publish_report(result) else 1
