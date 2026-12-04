@@ -69,19 +69,10 @@ def main():
         parent = category_by_id.get(str(spec.get("parentCategory") or ""))
         if not parent:
             continue
-        # Match build_site.py exactly; otherwise a deliberately withheld
-        # unsafe comparison page could be misdiagnosed as a missing page.
-        matches = [item for item in parent.get("items", [])
-                   if displayable(item) and item_matches_comparison(item, spec)]
-        comparable_items = [item for item in matches
-                            if recommendable(item, check_clock)
-                            and not comparison_price_is_uncertain(item, spec)]
+        # Activated comparison URLs are persistent. Low counts affect ranking,
+        # never whether the page and its navigation/sitemap entry exist.
         activate_date = rollout_start + timedelta(days=int(spec.get("activateAfterDays") or 0))
-        if (
-            today_jst >= activate_date
-            and len(matches) >= int(spec.get("minProducts") or 5)
-            and len(comparable_items) >= int(spec.get("minComparableProducts") or 0)
-        ):
+        if today_jst >= activate_date:
             comparison_pages.append(DOCS / f"comparison-{spec['id']}.html")
 
     rendered_pages = [DOCS / "index.html", DOCS / "sim-optimizer.html", DOCS / "product-selector.html", DOCS / "categories.html",
@@ -89,6 +80,15 @@ def main():
                       DOCS / "deals.html", DOCS / "methodology.html",
                       DOCS / "privacy.html", *category_pages, *comparison_pages]
     site_url = str(load(CONFIG / "site.json").get("site_url") or "").rstrip("/")
+    if {p.name for p in DOCS.glob("comparison-*.html")} != {p.name for p in comparison_pages}:
+        fail("COMPARISON_PAGE_SET_MISMATCH")
+    comparison_index = (DOCS / "comparisons.html").read_text(encoding="utf-8")
+    sitemap_text = (DOCS / "sitemap.xml").read_text(encoding="utf-8") if site_url else ""
+    for path in comparison_pages:
+        if f'href="{path.name}"' not in comparison_index:
+            fail("COMPARISON_INDEX_LINK_MISSING")
+        if site_url and f"<loc>{site_url}/{path.name}</loc>" not in sitemap_text:
+            fail("COMPARISON_SITEMAP_LINK_MISSING")
     ga4_id = str(load(CONFIG / "analytics.json").get("ga4_measurement_id") or "").strip()
     if ga4_id and not re.fullmatch(r"G-[A-Z0-9]{6,16}", ga4_id):
         fail("GA4_MEASUREMENT_ID_INVALID")

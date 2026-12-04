@@ -191,6 +191,8 @@ def product_card(item: dict, editorial_reason: str = "", sort_order: int = 0,
             variant_note = '<p class="variant-note">容量・出力などの仕様選択があり、表示価格が希望する仕様の価格とは限りません。販売ページで価格をご確認ください。</p>'
         else:
             variant_note = '<p class="variant-note">楽天API上の掲載開始・終了時刻について確認が必要です。購入先で最新の掲載状況をご確認ください。</p>'
+    if period == "upcoming":
+        variant_note += f'<p class="variant-note">楽天API上の掲載開始予定：{esc(item.get("saleStart"))}（日本時間）。販売・セール開始を保証するものではありません。</p>'
     if merchant_promotion_claim(item):
         variant_note += '<p class="variant-note">セール・クーポン等は販売店の商品名に含まれる表記です。現在の適用条件は確認できていません。</p>'
     return f'''<article class="product-card" data-order="{sort_order}" data-price="{data_price}" data-score="{data_score}" data-reviews="{data_reviews}" data-drop="{data_drop}" data-variant="{data_variant}">
@@ -427,8 +429,13 @@ def main() -> None:
         activate_date = rollout_start + timedelta(days=int(spec.get("activateAfterDays") or 0))
         min_products = int(spec.get("minProducts") or 5)
         min_comparable = int(spec.get("minComparableProducts") or 0)
-        if today_jst >= activate_date and len(matches) >= min_products and len(comparable_items) >= min_comparable:
-            comparison_pages.append({"spec": spec, "items": matches, "comparableItems": comparable_items, "variantItems": variant_items, "parent": parent, "activateDate": activate_date})
+        # Once a configured theme reaches its rollout date, keep its URL
+        # available even when today's eligible product count falls to zero.
+        # The old thresholds now control the prominent ranking, never the
+        # existence of the page or the eligibility of an individual SKU.
+        if today_jst >= activate_date:
+            limited = len(matches) < min_products or len(comparable_items) < min_comparable
+            comparison_pages.append({"spec": spec, "items": matches, "comparableItems": comparable_items, "variantItems": variant_items, "parent": parent, "activateDate": activate_date, "limited": limited})
 
     featured = []
     for code, reason in featured_reasons.items():
@@ -462,7 +469,7 @@ def main() -> None:
         comparison_home_cards = []
         for row in comparison_pages[:6]:
             spec = row["spec"]
-            comparison_home_cards.append(f'''<article class="category-nav-card"><p class="eyebrow">条件別比較</p><h2><a href="{esc(comparison_filename(str(spec.get('id') or '')))}">{esc(spec.get('name'))}</a></h2><p>{esc(spec.get('summary'))}</p><div class="meta">価格比較 {len(row["comparableItems"])}件{f' ・ 仕様選択あり {len(row["variantItems"])}件' if row["variantItems"] else ''}</div><a class="cta" href="{esc(comparison_filename(str(spec.get('id') or '')))}">比較ページを見る</a></article>''')
+            comparison_home_cards.append(f'''<article class="category-nav-card"><p class="eyebrow">条件別比較</p><h2><a href="{esc(comparison_filename(str(spec.get('id') or '')))}">{esc(spec.get('name'))}</a></h2><p>{esc(spec.get('summary'))}</p><div class="meta">価格比較 {len(row["comparableItems"])}件{f' ・ 価格比較対象外 {len(row["variantItems"])}件' if row["variantItems"] else ''}</div><a class="cta" href="{esc(comparison_filename(str(spec.get('id') or '')))}">比較ページを見る</a></article>''')
         sections.append(f'''<section><div class="section-head"><h2>条件別比較</h2><a href="comparisons.html">すべて見る</a></div><div class="category-nav-grid">{''.join(comparison_home_cards)}</div></section>''')
     if featured:
         sections.append('<section><div class="section-head"><h2>注目候補</h2><a href="deals.html">特価候補をすべて見る</a></div><div class="grid">' + ''.join(featured) + '</div></section>')
@@ -507,9 +514,9 @@ def main() -> None:
         comparison_id = str(spec.get("id") or "")
         comparison_url = comparison_filename(comparison_id)
         active_comparison_files.add(comparison_url)
-        comparison_index_cards.append(f'''<article class="category-nav-card"><p class="eyebrow">条件別比較</p><h2><a href="{esc(comparison_url)}">{esc(spec.get('name'))}</a></h2><p>{esc(spec.get('summary'))}</p><div class="meta">{esc(parent.get('name'))} ・ 価格比較 {len(row["comparableItems"])}件{f' ・ 仕様選択あり {len(row["variantItems"])}件' if row["variantItems"] else ''}</div><a class="cta" href="{esc(comparison_url)}">この条件で比較する</a></article>''')
+        comparison_index_cards.append(f'''<article class="category-nav-card"><p class="eyebrow">条件別比較</p><h2><a href="{esc(comparison_url)}">{esc(spec.get('name'))}</a></h2><p>{esc(spec.get('summary'))}</p><div class="meta">{esc(parent.get('name'))} ・ 価格比較 {len(row["comparableItems"])}件{f' ・ 価格比較対象外 {len(row["variantItems"])}件' if row["variantItems"] else ''}</div><a class="cta" href="{esc(comparison_url)}">この条件で比較する</a></article>''')
 
-        score_top = sorted(comparable_items, key=lambda x: -float(x.get("score") or 0))[:5]
+        score_top = [] if row["limited"] else sorted(comparable_items, key=lambda x: -float(x.get("score") or 0))[:5]
         table_rows = []
         for index, item in enumerate(score_top, 1):
             deal_text = "大幅値下げ" if item.get("dealLevel") == "strong" else ("特価候補" if item.get("isDeal") else "—")
@@ -522,12 +529,17 @@ def main() -> None:
         guide_html = '<ul class="watchouts">' + ''.join(f'<li>{esc(point)}</li>' for point in guide_points[:4]) + '</ul>' if guide_points else '<p>価格、レビュー、送料、ポイント、価格履歴を合わせて比較してください。</p>'
         cards = ''.join(product_card(item, "", index, False, "comparison-card") for index, item in enumerate(comparable_items))
         cards += ''.join(product_card(item, "", len(comparable_items) + index, True, "comparison-uncertain") for index, item in enumerate(variant_items))
+        if not items:
+            cards = '<div class="empty">現在、この条件に一致する掲載商品を確認中です。次回のデータ更新後に再確認してください。</div>'
+        limited_notice = ""
+        if row["limited"]:
+            limited_notice = '<div class="variant-alert"><strong>比較できる商品が少ないため、上位ランキングを休止しています。</strong><p>確認できた候補と選び方は引き続き掲載します。商品が増えた場合は自動的にランキングを再開します。</p></div>'
         variant_alert = ""
         if variant_items:
             variant_alert = f'''<div class="variant-alert"><strong>仕様価格・掲載期間が未確認の商品が {len(variant_items)}件あります</strong><p>複数仕様や掲載期間が不確かな商品は比較スコア上位・値下がり順の比較対象外として末尾に表示します。実際の対象価格は購入先でご確認ください。</p></div>'''
         sort_toolbar = '''<div class="sort-toolbar"><span>並べ替え</span><div class="sort-buttons"><button type="button" class="active" data-sort="default">おすすめ順</button><button type="button" data-sort="score">比較スコア順</button><button type="button" data-sort="price">価格が安い順</button><button type="button" data-sort="reviews">レビュー件数順</button><button type="button" data-sort="drop">値下がり順</button></div></div>'''
         breadcrumb = f'''<nav class="breadcrumb" aria-label="パンくず"><a href="index.html">ホーム</a><span>›</span><a href="comparisons.html">条件別比較</a><span>›</span><span>{esc(spec.get('name'))}</span></nav>'''
-        body = f'''{breadcrumb}<section class="hero compact category-hero"><p class="eyebrow">条件別比較</p><h1>{esc(spec.get('name'))}を比較</h1><p>{esc(spec.get('summary'))}</p><div class="stats"><span>価格比較 {len(comparable_items)}件</span>{f'<span>仕様選択あり {len(variant_items)}件</span>' if variant_items else ''}<span>親カテゴリ <a href="{esc(category_filename(str(parent.get('id') or '')))}">{esc(parent.get('name'))}</a></span><span>最終更新 {esc(updated)}</span></div></section><section class="guide-box"><h2>選ぶときのチェックポイント</h2>{guide_html}</section>{compare_table}{variant_alert}<section><div class="section-head"><h2>条件に一致した商品</h2><span>{len(items)}件</span></div>{sort_toolbar}<div class="grid" id="category-products">{cards}</div></section><p class="updated">最終データ更新: {esc(updated)}</p>'''
+        body = f'''{breadcrumb}<section class="hero compact category-hero"><p class="eyebrow">条件別比較</p><h1>{esc(spec.get('name'))}を比較</h1><p>{esc(spec.get('summary'))}</p><div class="stats"><span>価格比較 {len(comparable_items)}件</span>{f'<span>価格比較対象外 {len(variant_items)}件</span>' if variant_items else ''}<span>親カテゴリ <a href="{esc(category_filename(str(parent.get('id') or '')))}">{esc(parent.get('name'))}</a></span><span>最終更新 {esc(updated)}</span></div></section><section class="guide-box"><h2>選ぶときのチェックポイント</h2>{guide_html}</section>{limited_notice}{compare_table}{variant_alert}<section><div class="section-head"><h2>条件に一致した商品</h2><span>{len(items)}件</span></div>{sort_toolbar}<div class="grid" id="category-products">{cards}</div></section><p class="updated">最終データ更新: {esc(updated)}</p>'''
         (DOCS / comparison_url).write_text(
             layout(site, f"{spec.get('name')}比較", body, str(spec.get("summary") or ""), active_page="comparisons", canonical_file=comparison_url),
             encoding="utf-8",
@@ -537,7 +549,7 @@ def main() -> None:
         if stale_path.name not in active_comparison_files:
             stale_path.unlink()
 
-    comparisons_body = f'''<section class="hero compact"><p class="eyebrow">条件を絞って比較</p><h1>条件別比較</h1><p>用途や容量、充電規格などで対象を絞り、毎日の商品データから自動的に比較ページを生成しています。</p><div class="stats"><span>公開中 {len(comparison_pages)}ページ</span><span>商品数が十分なテーマだけ公開</span></div></section>'''
+    comparisons_body = f'''<section class="hero compact"><p class="eyebrow">条件を絞って比較</p><h1>条件別比較</h1><p>用途や容量、充電規格などで対象を絞り、毎日の商品データから自動的に比較ページを生成しています。</p><div class="stats"><span>公開中 {len(comparison_pages)}ページ</span><span>商品数が少ない日も比較ページを維持</span></div></section>'''
     if comparison_index_cards:
         comparisons_body += '<div class="category-nav-grid">' + ''.join(comparison_index_cards) + '</div>'
     else:

@@ -1,0 +1,76 @@
+name: Cloudflare gadget preview release
+on:
+  schedule:
+    - cron: '55 21 * * *' # 06:55 JST
+    - cron: '25,55 22 * * *' # 07:25 / 07:55 JST, recovery
+    - cron: '15 23 * * *' # 08:15 JST
+  workflow_dispatch:
+    inputs:
+      verify_only:
+        description: Verify existing Cloudflare setup or release without writing
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: gadget-cloudflare-preview
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
+        with:
+          python-version: '3.12'
+      - name: Check preview authorization
+        id: config
+        shell: bash
+        run: |
+          state="$(python -X utf8 scripts/cloudflare_preview.py check-config)"
+          case "$state" in
+            enabled|disabled) echo "state=$state" >> "$GITHUB_OUTPUT";;
+            *) exit 1;;
+          esac
+      - name: Check out existing release branch only
+        if: steps.config.outputs.state == 'enabled' || inputs.verify_only == true
+        shell: bash
+        run: |
+          git fetch origin refs/heads/cloudflare-release:refs/remotes/origin/cloudflare-release
+          git worktree add --detach "$RUNNER_TEMP/cf-release" refs/remotes/origin/cloudflare-release
+      - name: Prepare and publish current verified snapshot to release branch
+        if: steps.config.outputs.state == 'enabled' && inputs.verify_only != true && vars.WINDOWS_PIPELINE_ENABLED == 'true'
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          source="$(git rev-parse HEAD)"
+          release="$RUNNER_TEMP/cf-release"
+          test -f "$release/site/release-status.json"
+          python -X utf8 scripts/publication_pipeline.py prepare --purpose site --root "$GITHUB_WORKSPACE" --output "$RUNNER_TEMP/cf-publication" --source-commit "$source"
+          state="$(python -X utf8 scripts/cloudflare_preview.py prepare --root "$GITHUB_WORKSPACE" --bundle "$RUNNER_TEMP/cf-publication/bundle" --output "$RUNNER_TEMP/cf-new-site" --previous "$release/site/release-status.json" --source-commit "$source")"
+          if [ "$state" = ALREADY_RELEASED ]; then
+            echo 'Existing release retained; public verification follows.'
+            exit 0
+          fi
+          test "$state" = READY
+          # No live data files, config or main updates. Non-force push only.
+          python -X utf8 scripts/publication_pipeline.py verify-current --purpose site --root "$GITHUB_WORKSPACE" --bundle "$RUNNER_TEMP/cf-publication/bundle" --expected-main "$source"
+          rm -rf -- "$release/site"
+          mv "$RUNNER_TEMP/cf-new-site" "$release/site"
+          git -C "$release" add -A -- site
+          git -C "$release" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Publish validated gadget preview snapshot"
+          git -C "$release" push origin HEAD:refs/heads/cloudflare-release
+      - name: Verify Cloudflare public output and noindex
+        if: inputs.verify_only == true || (steps.config.outputs.state == 'enabled' && vars.WINDOWS_PIPELINE_ENABLED == 'true')
+        run: python -X utf8 scripts/cloudflare_preview.py verify --output "$RUNNER_TEMP/cf-release/site"
+      - name: Explain disabled preview
+        if: steps.config.outputs.state == 'disabled' && inputs.verify_only != true
+        run: echo 'Cloudflare preview is disabled until owner confirms the exact URL and Rakuten site registration.' >> "$GITHUB_STEP_SUMMARY"
