@@ -100,6 +100,40 @@ for (const [width, expected] of [[1000,"468x60"],[480,"468x60"],[360,"234x60"],[
 
 
 class CampaignReleaseIntegration(unittest.TestCase):
+    def test_production_prepare_with_campaign_and_strict_product_audit(self):
+        from datetime import timedelta
+        fixture = preview_tests.CloudflarePreviewTests()
+        fixture.setUp()
+        try:
+            cfg = banner.read_config(ROOT)
+            if not cfg["enabled"]:
+                self.skipTest("campaign disabled")
+            write_json(fixture.root / "config/rakuten-campaign-banners.json", cfg)
+            write_json(fixture.root / "config/cloudflare-publication.json",
+                       {"enabled": True, "affiliateSiteRegistered": True,
+                        "siteUrl": cf.SITE, "mode": "production"})
+            fixture.previous = {"schemaVersion": 1, "mode": "preview",
+                                "sourceCommit": fixture.source,
+                                "collectedAt": (fixture.now - timedelta(days=1)).isoformat(),
+                                "productsSha256": fixture.product_hash}
+            home = fixture.docs / "index.html"
+            original = home.read_bytes().decode().replace(
+                "<body>Test</body>", '<body><main class="main-content"><section class="hero">Test</section></main></body>')
+            home.write_bytes(original.encode())
+            policy = fixture.docs / "privacy.html"
+            policy.write_bytes(policy.read_bytes().replace(b"<body>Test</body>", '<body><h2>データについて</h2></body>'.encode()))
+            (fixture.docs / "robots.txt").write_text("User-agent: *\nAllow: /\nSitemap: " + cf.LEGACY + "/sitemap.xml\n", encoding="utf-8")
+            fixture.manifest()
+            self.assertTrue(fixture.prepare())
+            actual = (fixture.output / "index.html").read_text(encoding="utf-8")
+            self.assertIn(banner.block(cfg), actual)
+            self.assertEqual(actual.replace(banner.block(cfg), ""), original.replace(cf.LEGACY + "/index.html", cf.SITE + "/"))
+            self.assertEqual(home.read_bytes(), original.encode())
+            self.assertGreater(cf.verify_public(
+                fixture.output, lambda n: ((fixture.output / n).read_bytes(), "")), 0)
+        finally:
+            fixture.doCleanups()
+
     def test_actual_preview_prepare_with_campaign(self):
         fixture = preview_tests.CloudflarePreviewTests()
         fixture.setUp()
