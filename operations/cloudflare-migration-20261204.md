@@ -29,3 +29,6 @@ python -X utf8 -m unittest discover -s scripts -p "test_*.py" -v
 
 ## 2026-12-04 登録確認
 所有者のCloudflareデプロイ成功画面と楽天アフィリエイトの運営サイト一覧により、想定した新URLおよび新旧両URLの登録を確認した。previewのenabledとaffiliateSiteRegisteredをtrueにする。楽天ウェブサービスUIの11/24公式告知では管理画面はメンテナンス中、登録済みAPIは通常利用可能、次回案内は12/15まで。今回もAPI利用元・認証・既存アプリを変えず、既存サービスの静的出力を登録済みの新URLでnoindex並行公開する。アプリ情報の閲覧・更新、正式URL切替、既存affiliate確認期限の再確認は別段階。設定変更のmain pushは公開済みsetup/releaseの読取検証のみ実施し、時刻・鮮度・既存署名条件を緩めない。新規データ反映は06:55以降の定期処理。公式バナー未提供のため広告は未導入。
+
+## 楽天公式キャンペーン広告（2026-12-04）
+所有者提供の468×60、234×60の発行済みHTMLを config/rakuten-campaign-banners.json に原文のまま保存。正式な広告タグの属性・URL・サイズを一切変更しない。Cloudflare専用の検証済みbundleコピーに限り、トップのヒーロー直後に「広告・PR」と明記した1枠を挿入する。templateの内容は不活性で、初回の実コンテンツ幅に収まる1種類のみ展開する。極端に狭い画面は非表示、リサイズで自動再読込しない。提供元により企画が切り替わる。既存商品リンクの厳格な監査は変更せず、別の許可された広告タグとしてHTML形式・HTTPSホスト・対となるID・広告番号を照合。旧Pages/準備ページ/ツール/比較/カテゴリには追加しない。プライバシーポリシーへ画像配信・GA4のrakuten_banner_click（サイズのみ）を追記。テストはDOMスタブ・ローカルfixture・公開ファイル照合のみ。広告先へのテストクリックはしない。止める場合は設定を enabled=false、両サイズnullに変更し、次の検証済みリリースで反映。初回実データ公開と同時に広告を有効にする。規約: https://affiliate.rakuten.co.jp/guideline/rule/ 、自動更新: https://affiliate.rakuten.co.jp/guides/link/
