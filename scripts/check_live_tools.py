@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only verification of the actually deployed free tools on GitHub Pages.
+"""Read-only verification of the actually deployed free tools on the official site.
 
 Checks the public HTTP payload, never GitHub source or the un-deployed docs dir.
 No credentials, product data, affiliate URLs, analytics API or writes to Pages.
@@ -19,6 +19,7 @@ from pathlib import Path
 from xml.etree import ElementTree as ET
 
 from build_site import format_updated_at
+from pipeline_common import PipelineError
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE_URL = "https://noranamani.github.io/noranamani-gadget-deals"
@@ -233,10 +234,14 @@ def main() -> int:
         site = json.loads((ROOT / "config" / "site.json").read_text(encoding="utf-8"))
         if str(site.get("site_url") or "").rstrip("/") != SITE_URL:
             raise ValueError("SITE_URL_MISMATCH")
+        # site.json intentionally remains the legacy build source; the validated
+        # Cloudflare publication config determines the actual public origin.
+        from cloudflare_receipt import official
+        site_url = CLOUDFLARE_URL if official(ROOT) else SITE_URL
         measurement_id = str(config.get("ga4_measurement_id") or "")
         if not re.fullmatch(r"G-[A-Z0-9]{6,16}", measurement_id):
             raise ValueError("GA4_ID_INVALID")
-    except (OSError, ValueError, TypeError, AttributeError):
+    except (PipelineError, OSError, ValueError, TypeError, AttributeError):
         print("LIVE_TOOL_STATUS: CONFIG_INVALID")
         return 2
 
@@ -250,11 +255,12 @@ def main() -> int:
         except (OSError, ValueError, TypeError, AttributeError):
             print("LIVE_TOOL_STATUS: CONFIG_INVALID")
             return 2
+    get = fetch_public if site_url == SITE_URL else lambda name: fetch_public(name, site_url=site_url)
     result = {}
     for attempt in range(args.attempts):
-        result = inspect_site(fetch_public, measurement_id)
+        result = inspect_site(get, measurement_id, site_url=site_url)
         if args.require:
-            result.update(inspect_current_snapshot(fetch_public, expected_updated_at))
+            result.update(inspect_current_snapshot(get, expected_updated_at, site_url=site_url))
         if all(code == "READY" for code in result.values()):
             break
         if attempt + 1 < args.attempts:

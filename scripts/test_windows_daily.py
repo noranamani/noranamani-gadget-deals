@@ -144,6 +144,10 @@ class OrchestrationTests(unittest.TestCase):
         self.addCleanup(self.fixture.tearDown)
         self.root, self.base = self.fixture.root, self.fixture.base
         fixtures.copy_publication_sources(self.root)
+        # These historical tests simulate the legacy Pages publisher, independent
+        # of the live destination. Production-specific cases below opt in explicitly.
+        cfg = load_json(self.root/'config/cloudflare-publication.json')
+        write_json(self.root/'config/cloudflare-publication.json', {**cfg, 'mode': 'preview'})
         self.fixture.edit('editorial.json', generatedAt=(fixtures.SUNDAY-timedelta(days=1)).isoformat(),
             sourceProductsSha256='b'*64)
         self.fixture.edit('note-weekly.json', generatedAt=(fixtures.SUNDAY-timedelta(days=7)).isoformat(),
