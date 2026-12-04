@@ -12,6 +12,7 @@ from daily_run_log import RunLog, fixed_code
 from git_pipeline import GitRepository
 from github_publication import (PublicationAPI, PublicationError, request_once, await_publication,
     require_publication_result, publication_result, publication_failure)
+import cloudflare_receipt
 from output_policy import OutputPolicy
 from pipeline_common import JST, PipelineError, digest, load_json, read_bytes, timestamp, write_json
 from publication_pipeline import validate_collection, validate_daily, validate_publication, prepare_publication, verify_bundle, week_label
@@ -171,6 +172,17 @@ def orchestrate(cfg, clock=lambda: datetime.now(timezone.utc), pause=timing.slee
                 artifact=artifact.relative_to(root).as_posix())
             return artifact
 
+        def confirm_note(run_id=None):
+            _, persisted = snapshot('note-persisted', product_hash)
+            validate_publication(persisted, clock())
+            from note_provenance import validate_existing
+            validate_existing(persisted, load_json(persisted/'data/note-weekly.json'))
+            state.success('note_persist', {'products': product_hash},
+                {label: digest(persisted/'note/latest'/name) for label, name in
+                    (('manifest', 'manifest.json'), ('article', 'article.md'),
+                     ('cover', 'article-cover.png'), ('zip', 'note-post.zip'))},
+                run_id=run_id, confirmation='remote_validated')
+
         try:
             phase('network_readiness')
             readiness_confirmed = state.row('network_readiness')['status'] == 'succeeded'
@@ -247,51 +259,64 @@ def orchestrate(cfg, clock=lambda: datetime.now(timezone.utc), pause=timing.slee
             if log:
                 log.note_preview(note_status, note_code)
             phase('publication')
+            formal = cloudflare_receipt.official(source)
             def check_current():
                 validate_daily(source, clock())
                 verify_bundle(artifact, clock())
-                if repo.remote_tip() != base:
+                if formal:
+                    cloudflare_receipt.require_same_site(repo, base, repo.fetch_main())
+                elif repo.remote_tip() != base:
                     raise PipelineError('PUBLICATION_SOURCE_CHANGED')
             check_current()
             api = PublicationAPI(repo, cfg)
             journal = root/'dispatch'/(clock().astimezone(JST).date().isoformat()+'.json')
             publication_inputs = {'manifest': digest(artifact/'publication-manifest.json')}
-            observed_source = base
-            if recovering and journal.exists():
-                intent = load_json(journal)
-                observed_source = intent['sourceCommit']
-                result = ('already_published' if publication_receipt(api.get, clock(), fail_on_uncertain=False)
-                    else 'requested')  # Read/observe the previous intent; no new dispatch.
+            if formal:
+                # The independent Actions schedule is the sole Cloudflare writer.
+                # Every recovery repeats only Git/HTTPS reads of the released generation.
+                if clock().astimezone(JST).weekday() == 6:
+                    try:
+                        confirm_note()
+                    except PipelineError:
+                        state.failure('note_persist', PipelineError('NOTE_PERSIST_OBSERVATION_UNAVAILABLE'), unknown=True)
+                else:
+                    state.not_due('note_persist')
+                run_id = cloudflare_receipt.observe(source, artifact, run/'cloudflare-release',
+                    base, repo, api, clock, pause)
+                validate_daily(source, clock())
+                verify_bundle(artifact, clock())
+                cloudflare_receipt.require_same_site(repo, base, repo.fetch_main())
+                publication = publication_result('observed_other_run', run_id)
             else:
-                def before_intent():
-                    state.begin('publication', publication_inputs)
-                def after_intent():
-                    # Only a persisted dispatch journal is evidence of a write
-                    # intent. A failed GET cannot set this flag.
-                    state.checkpoint('publication', commit=base, write_intent=True)
-                result = request_once(api, journal, clock(), base, check_current,
-                    before_intent=before_intent, after_intent=after_intent)
-            publication = require_publication_result(
-                await_publication(api, journal, result, observed_source, clock, pause), verified_only=True)
+                observed_source = base
+                if recovering and journal.exists():
+                    intent = load_json(journal)
+                    observed_source = intent['sourceCommit']
+                    result = ('already_published' if publication_receipt(api.get, clock(), fail_on_uncertain=False)
+                        else 'requested')  # Read/observe the previous intent; no new dispatch.
+                else:
+                    def before_intent():
+                        state.begin('publication', publication_inputs)
+                    def after_intent():
+                        # Only a persisted dispatch journal is evidence of a write
+                        # intent. A failed GET cannot set this flag.
+                        state.checkpoint('publication', commit=base, write_intent=True)
+                    result = request_once(api, journal, clock(), base, check_current,
+                        before_intent=before_intent, after_intent=after_intent)
+                publication = require_publication_result(
+                    await_publication(api, journal, result, observed_source, clock, pause), verified_only=True)
             try:
                 state.success('publication', {'manifest': digest(artifact/'publication-manifest.json')}
-                    if publication['status'] == 'published' else {}, {}, run_id=publication['runId'],
+                    if formal or publication['status'] == 'published' else {},
+                    {'releaseReceipt': digest(run/'cloudflare-release'/cloudflare_receipt.PROVENANCE)} if formal else {}, run_id=publication['runId'],
                     publication_status=publication['status'], confirmation='remote_validated')
                 # Actions owns persistence. Pending/failed is never inferred as success.
-                if clock().astimezone(JST).weekday() == 6:
+                if not formal and clock().astimezone(JST).weekday() == 6:
                     try:
                         jobs = api.get('actions/runs/'+str(publication['runId'])+'/jobs?filter=all&per_page=100')['jobs']
                         note_jobs = [j for j in jobs if j.get('name') == 'weekly-note']
                         if note_jobs and note_jobs[-1].get('conclusion') == 'success':
-                            _, persisted = snapshot('note-persisted', product_hash)
-                            validate_publication(persisted, clock())
-                            from note_provenance import validate_existing
-                            validate_existing(persisted, load_json(persisted/'data/note-weekly.json'))
-                            state.success('note_persist', {'products': product_hash},
-                                {label: digest(persisted/'note/latest'/name) for label, name in
-                                    (('manifest', 'manifest.json'), ('article', 'article.md'),
-                                     ('cover', 'article-cover.png'), ('zip', 'note-post.zip'))},
-                                run_id=publication['runId'], confirmation='remote_validated')
+                            confirm_note(publication['runId'])
                         elif note_jobs and note_jobs[-1].get('conclusion') in ('failure', 'cancelled'):
                             state.failure('note_persist', PipelineError('NOTE_MATERIALS_PERSIST_FAILED'), blocked=True)
                         else:
@@ -299,10 +324,10 @@ def orchestrate(cfg, clock=lambda: datetime.now(timezone.utc), pause=timing.slee
                             state.save()
                     except PipelineError:
                         state.failure('note_persist', PipelineError('NOTE_PERSIST_OBSERVATION_UNAVAILABLE'), unknown=True)
-                else:
+                elif not formal:
                     state.row('note_persist')['status'] = 'not_due'
                     state.save()
-                if journal.exists():
+                if not formal and journal.exists():
                     receipt = load_json(journal)
                     receipt.update(state='verified' if publication['status'] == 'published' else 'observed',
                         verifiedAt=clock().isoformat(), confirmedWorkflowRunId=publication['runId'],

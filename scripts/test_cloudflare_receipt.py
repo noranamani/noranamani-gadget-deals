@@ -1,0 +1,157 @@
+"""Offline destination, artifact and release observation regressions."""
+import shutil
+import tempfile
+import unittest
+from datetime import datetime
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+import cloudflare_preview as preview
+import cloudflare_receipt as receipt
+import test_live_tools as live_fixtures
+from check_live_tools import FILES, SITE_URL, public_url
+from pipeline_common import PipelineError, digest, write_json
+
+BASE = "a" * 40
+GEN = "b" * 64
+STAMP = "2026-12-04T06:10:00+09:00"
+NOW = datetime.fromisoformat("2026-12-04T07:01:00+09:00")
+WORKFLOW = ".github/workflows/cloudflare-preview-release.yml"
+
+
+class ReleaseTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.checkout = self.root / "checkout"
+        self.site = self.checkout / "site"
+        self.bundle = self.root / "bundle"
+        generation = {"collectedAt": STAMP, "productsSha256": GEN}
+        self.status = {"schemaVersion": 1, "mode": "production", "sourceCommit": BASE, **generation}
+        write_json(self.root / "data/collection-status.json", generation)
+        write_json(self.root / "config/analytics.json", {"ga4_measurement_id": live_fixtures.ID})
+        rows = live_fixtures.LiveReadinessTests.fresh_source(STAMP)
+        self.mime = {}
+        for name in preview.REQUIRED | {"comparison-example.html"}:
+            page = self.site / name
+            page.parent.mkdir(parents=True, exist_ok=True)
+            if name in rows:
+                data = rows[name].body.replace(SITE_URL, preview.SITE)
+                for tool in FILES[:3]:
+                    data = data.replace(preview.SITE + "/" + tool, public_url(preview.SITE, tool))
+                self.mime[name] = rows[name].mime
+            elif name.endswith(".html"):
+                data = '<link rel="canonical" href="' + public_url(preview.SITE, name) + '">'
+            else:
+                data = "fixture"
+            page.write_text(data, encoding="utf-8")
+        shutil.copytree(self.site, self.bundle / "docs")
+        (self.site / "_headers").write_bytes(b"/release-status.json\n  X-Robots-Tag: noindex\n")
+        write_json(self.site / "release-status.json", self.status)
+        self.proof = self.checkout / receipt.PROVENANCE
+        receipt.write_provenance(self.site, BASE, "71", self.proof)
+        self.repo = Mock()
+        self.repo.fetch_main.return_value = BASE
+
+    def fetch(self, name):
+        return (self.site / name).read_bytes(), "", self.mime.get(name, "text/html")
+
+    def validate(self):
+        return receipt.validate_release(self.root, self.bundle, self.checkout, BASE, self.repo)
+
+    def test_modes_and_rollback(self):
+        path = self.root / "config/cloudflare-publication.json"
+        for enabled in (False, True):
+            write_json(path, {"mode": "preview", "enabled": enabled, "siteUrl": preview.SITE,
+                              "affiliateSiteRegistered": enabled})
+            self.assertFalse(receipt.official(self.root))
+        with patch.object(preview, "config", return_value={"mode": "production", "enabled": True}):
+            self.assertTrue(receipt.official(self.root))
+        with patch.object(preview, "config", return_value={"mode": "production", "enabled": False}):
+            with self.assertRaises(PipelineError):
+                receipt.official(self.root)
+
+    def test_release_file_set_and_manifest_match(self):
+        self.assertEqual(self.validate(), digest(self.proof))
+        (self.site / "comparison-example.html").write_bytes(b"changed")
+        with self.assertRaisesRegex(PipelineError, "PROVENANCE"):
+            self.validate()
+
+    def test_setup_preview_stale_and_wrong_products_are_never_receipts(self):
+        for bad in ({"mode": "setup"}, {"mode": "preview"}, {"collectedAt": "2026-12-03T06:10:00+09:00"},
+                    {"productsSha256": "f" * 64}):
+            with self.subTest(bad=list(bad)):
+                write_json(self.site / "release-status.json", {**self.status, **bad})
+                with self.assertRaisesRegex(PipelineError, "GENERATION"):
+                    self.validate()
+
+    def test_note_only_ancestor_allowed_site_change_refused(self):
+        other = "c" * 40
+        self.repo.run.side_effect = [BASE.encode(), b"", BASE.encode(), b"scripts/build_site.py", b"d" * 40]
+        receipt.require_same_site(self.repo, BASE, other)
+        with self.assertRaisesRegex(PipelineError, "SOURCE"):
+            receipt.require_same_site(self.repo, BASE, other)
+        with self.assertRaisesRegex(PipelineError, "SOURCE"):
+            receipt.require_same_site(self.repo, BASE, other)
+
+    def live(self, fetch):
+        with patch.object(receipt, "validate_site_publication"), patch.object(receipt, "verify_bundle",
+                return_value={"purpose": "site", "sourceCommit": BASE}):
+            receipt.verify_live(self.root, self.bundle, self.checkout, BASE, self.repo, fetch, lambda: NOW)
+
+    def test_full_production_http_or_stop_before_production_seo_support(self):
+        if hasattr(preview, "PRODUCTION_HEADERS"):
+            self.live(self.fetch)
+            def damaged(name):
+                return (b"old", "", "text/html") if name == "comparison-example.html" else self.fetch(name)
+            with self.assertRaisesRegex(PipelineError, "LIVE_BYTES"):
+                self.live(damaged)
+            def indexed(name):
+                raw, _, mime = self.fetch(name)
+                return raw, "noindex", mime
+            with self.assertRaisesRegex(PipelineError, "NOINDEX"):
+                self.live(indexed)
+        else:
+            with self.assertRaisesRegex(PipelineError, "HEADERS"):
+                self.live(self.fetch)
+
+    def test_receipt_requires_scheduled_writer_seal_and_latest_live_step(self):
+        api = Mock()
+        fp = self.validate()
+        run = {"id": 71, "path": WORKFLOW, "event": "schedule", "head_branch": "main", "created_at": NOW.isoformat()}
+        steps = [{"name": "Cloudflare bundle " + fp, "conclusion": "success"},
+                 {"name": "Cloudflare live " + fp, "conclusion": "success", "started_at": NOW.isoformat(), "completed_at": NOW.isoformat()}]
+        def get(path):
+            if "/jobs?" not in path:
+                return {"workflow_runs": [run]}
+            return {"total_count": 1, "jobs": [{"name": "release", "steps": steps}]}
+        api.get.side_effect = get
+        self.assertEqual(receipt.verified_run(api, NOW, fp, 71), 71)
+        self.assertIsNone(receipt.verified_run(api, NOW, fp, 72))
+        self.assertIsNone(receipt.verified_run(api, NOW, "f" * 64, 71))
+        for conclusion in ("failure", "skipped", None):
+            steps[-1]["conclusion"] = conclusion
+            self.assertIsNone(receipt.verified_run(api, NOW, fp, 71))
+        steps[-1]["conclusion"] = "success"
+        run["event"] = "push"
+        self.assertIsNone(receipt.verified_run(api, NOW, fp, 71))
+        api.dispatch.assert_not_called()
+
+    def test_formal_editorial_wakeup_skips_legacy_publisher(self):
+        import editorial_push_wakeup as wake
+        with patch("sys.argv", ["wakeup", "plan"]), patch.object(wake, "require_push_event"), \
+                patch.object(wake, "official", return_value=True), patch.object(wake, "run_plan") as plan:
+            self.assertEqual(wake.main(), 0)
+            plan.assert_not_called()
+
+    def test_stale_release_polls_only_reads_and_stops(self):
+        self.repo.run.side_effect = lambda cmd, *args: (BASE.encode() if cmd == "rev-parse"
+                else b'{"mode":"setup"}' if cmd == "show" else b"")
+        pause = Mock()
+        api = Mock()
+        with self.assertRaisesRegex(PipelineError, "GENERATION"):
+            receipt.observe(self.root, self.bundle, self.checkout, BASE, self.repo, api, lambda: NOW, pause)
+        self.assertLessEqual(pause.call_count, 12)
+        self.repo.archive.assert_not_called()
+        api.dispatch.assert_not_called()

@@ -14,6 +14,7 @@ import urllib.parse
 from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
 
+from cloudflare_receipt import official
 from pipeline_common import JST, PipelineError, timestamp
 from publication_gate import github_reader, publication_receipt
 from publication_pipeline import validate_site_publication
@@ -136,6 +137,9 @@ def main() -> int:
     args = parser.parse_args()
     try:
         pushed = require_push_event()
+        if official(args.root):
+            output(False, "CLOUDFLARE_OWNS_RELEASE")
+            return 0
         if args.mode == "slot":
             run_slot(datetime.now(timezone.utc), pushed)
         else:
