@@ -10,6 +10,11 @@
       "id": "usb-c-cable",
       "date_jst": "2026-11-22",
       "query_sha256": "6d6ca03e2e0a7a66301a26f21119ee2c3bfe18a8254d68a51abebee71d8605a5"
+    },
+    {
+      "id": "usb-c-hub",
+      "date_jst": "2026-12-06",
+      "query_sha256": "297e324d1296cc79aa42418d0415fd872a2529f2ad181bd9f0b5857a970d37b7"
     }
   ]
 }
