@@ -40,9 +40,16 @@ jobs:
         if: github.event_name == 'push' && steps.plan.outputs.eligible == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run windows-daily-publish.yml --ref main
+          TARGET_WORKFLOW: ${{ steps.plan.outputs.workflow }}
+        shell: bash
+        run: |
+          case "$TARGET_WORKFLOW" in
+            windows-daily-publish.yml|cloudflare-preview-release.yml) ;;
+            *) exit 1 ;;
+          esac
+          gh workflow run "$TARGET_WORKFLOW" --ref main
       - name: Explain the operation
         if: always()
         run: |
-          echo 'Editorial wakeup only. Real Pages receipt is checked by windows-daily-publish.yml.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Editorial wakeup only. Existing destination publisher retains all validation and receipt checks.' >> "$GITHUB_STEP_SUMMARY"
           echo 'Manual runs never dispatch. Expired, invalid, unknown, or already-running publication conditions stop.' >> "$GITHUB_STEP_SUMMARY"
