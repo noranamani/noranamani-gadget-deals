@@ -138,12 +138,20 @@ class ReleaseTests(unittest.TestCase):
         self.assertIsNone(receipt.verified_run(api, NOW, fp, 71))
         api.dispatch.assert_not_called()
 
-    def test_formal_editorial_wakeup_skips_legacy_publisher(self):
+    def test_formal_editorial_wakeup_routes_only_to_cloudflare_publisher(self):
         import editorial_push_wakeup as wake
-        with patch("sys.argv", ["wakeup", "plan"]), patch.object(wake, "require_push_event"), \
-                patch.object(wake, "official", return_value=True), patch.object(wake, "run_plan") as plan:
-            self.assertEqual(wake.main(), 0)
-            plan.assert_not_called()
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "outputs"
+            with patch("sys.argv", ["wakeup", "plan"]), patch.object(wake, "require_push_event", return_value=NOW), \
+                    patch.object(wake, "official", return_value=True), patch.object(wake, "github_reader", return_value=Mock()), \
+                    patch.object(wake, "run_plan", return_value=True) as plan, \
+                    patch.dict(wake.os.environ, {"GITHUB_OUTPUT": str(output)}):
+                self.assertEqual(wake.main(), 0)
+                self.assertTrue(plan.call_args.kwargs["cloudflare"])
+                self.assertEqual(output.read_text(encoding="utf-8"), "workflow=cloudflare-preview-release.yml\n")
+                self.assertNotIn("windows-daily-publish.yml", output.read_text(encoding="utf-8"))
 
     def test_stale_release_polls_only_reads_and_stops(self):
         self.repo.run.side_effect = lambda cmd, *args: (BASE.encode() if cmd == "rev-parse"
