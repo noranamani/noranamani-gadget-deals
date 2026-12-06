@@ -1,28 +1,28 @@
 {
-  "generatedAt": "2026-11-28T21:40:01.350944+00:00",
-  "sourceProductsSha256": "5eb9be275bd058cf4ecfda5b54ddbf54ba38c80c683042e41b390cee83f37eb8",
-  "weekLabel": "2026/11/23〜2026/11/29",
+  "generatedAt": "2026-12-05T21:40:01.310626+00:00",
+  "sourceProductsSha256": "c3dfa4bee11c2fef43d83dab8fe28bf6754607e2056971eda79d67e203a09ab7",
+  "weekLabel": "2026/11/30〜2026/12/06",
   "title": "ガジェット価格ウォッチ：掲載価格と価格履歴を確認",
   "intro": "掲載商品の価格と保存済みの価格履歴を整理しました。販売条件は各販売ページで確認してください。",
   "featured": [
+    {
+      "code": "ugreen-gear:10001405",
+      "comment": "保存済みの価格履歴に対する値下がり候補です。"
+    },
+    {
+      "code": "ugreen-gear:10001082",
+      "comment": "保存済みの価格履歴に対する値下がり候補です。"
+    },
+    {
+      "code": "ugreen-gear:10000554",
+      "comment": "保存済みの価格履歴に対する値下がり候補です。"
+    },
     {
       "code": "lilyan:10000258",
       "comment": "保存済みの価格履歴に対する値下がり候補です。"
     },
     {
-      "code": "rafinagift:10016319",
-      "comment": "保存済みの価格履歴に対する値下がり候補です。"
-    },
-    {
       "code": "sbyselectlab:10001679",
-      "comment": "保存済みの価格履歴に対する値下がり候補です。"
-    },
-    {
-      "code": "forest369:10076812",
-      "comment": "保存済みの価格履歴に対する値下がり候補です。"
-    },
-    {
-      "code": "starlighting:10000119",
       "comment": "保存済みの価格履歴に対する値下がり候補です。"
     }
   ],

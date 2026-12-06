@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "collectedAt": "2026-12-04T21:10:06.871188Z",
-  "sourceCommit": "b83f7d73f0161b9247a646556ca8f06be36aefe6",
-  "productsSha256": "471974e926353a5b6031e21b0bacfcf69314f64b6238ee16e86e43d2f004a710",
-  "historySha256": "22507c158766ee9adf8c98e0a187080536063ceffd2065e396aa9bc5eadaf03b",
-  "queriesSha256": "608c773c3ba3ee113eb3740ed527e1f6aa93887aaf9c9987f85a1f506cf913a4",
+  "collectedAt": "2026-12-05T21:10:05.718941Z",
+  "sourceCommit": "482446763c7fc830b354a08f39b619f188bbc7b2",
+  "productsSha256": "c3dfa4bee11c2fef43d83dab8fe28bf6754607e2056971eda79d67e203a09ab7",
+  "historySha256": "b424e3ab4644a535f777e8276441cff4be0da51f1aebb8e4ed193cb25fae3b77",
+  "queriesSha256": "c720bb92c76e417a692996d89cb52faaca5bf982d9c4f9996a97890faa98917a",
   "siteConfigSha256": "7b6456fc1ca5d95042d3415faf6b7511452614ac86b4945832e59401819a0698",
   "affiliateVerified": true,
   "affiliateVerificationExpiresAt": "2026-12-15T15:00:00+00:00",
@@ -26,7 +26,7 @@
     },
     {
       "id": "car-charger",
-      "fetchedUnique": 52,
+      "fetchedUnique": 51,
       "displayed": 18
     },
     {
@@ -58,13 +58,18 @@
       "id": "usb-c-cable",
       "fetchedUnique": 44,
       "displayed": 18
+    },
+    {
+      "id": "usb-c-hub",
+      "fetchedUnique": 56,
+      "displayed": 18
     }
   ],
   "historyPreservation": {
-    "previousKeys": 681,
-    "previousRecords": 20575,
-    "currentKeys": 682,
-    "currentRecords": 21065
+    "previousKeys": 682,
+    "previousRecords": 21065,
+    "currentKeys": 740,
+    "currentRecords": 21610
   },
   "affiliateVerificationMode": "maintenance_continuity_20261124",
   "affiliateOriginalProofExpiresAt": "2026-11-20T05:37:21.374999+00:00",

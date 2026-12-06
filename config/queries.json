@@ -68,5 +68,12 @@
     "keyword": "USB-C ケーブル PD 100W 1m 2m",
     "minPrice": 400,
     "maxPrice": 5000
+  },
+  {
+    "id": "usb-c-hub",
+    "name": "USB-Cハブ",
+    "keyword": "USB-C ハブ HDMI USB 変換",
+    "minPrice": 1000,
+    "maxPrice": 20000
   }
 ]
