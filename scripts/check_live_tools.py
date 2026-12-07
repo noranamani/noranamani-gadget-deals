@@ -52,13 +52,14 @@ def public_url(site_url, name):
 
 
 def fetch_public(name: str, *, site_url=SITE_URL) -> Response:
-    if name not in FILES + SOURCE_FILES:
+    if name not in FILES + SOURCE_FILES + ("release-status.json",):
         raise ValueError("FILE_NOT_ALLOWED")
     url = site_url + "/" if name == "index.html" and site_url == SITE_URL else public_url(site_url, name)
     request = urllib.request.Request(
         url,
         headers={"User-Agent": "noranamani-public-tool-readiness/1.0",
-                 "Accept": "text/html,application/xml,text/xml,application/json,text/plain"},
+                 "Accept": "text/html,application/xml,text/xml,application/json,text/plain",
+                 "Cache-Control": "no-cache"},
         method="GET",
     )
     opener = urllib.request.build_opener(
