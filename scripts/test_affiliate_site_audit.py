@@ -72,6 +72,23 @@ class AffiliateSiteAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(PipelineError, "AFFILIATE_RENDERED_PAGE_MISSING"):
             audit_affiliate_links(sample(), [self.page])
 
+    def test_product_card_requires_all_three_matching_links(self):
+        def card_link(role):
+            classes = {"image": "product-image", "title": "product-title-link", "button": "cta"}
+            return link(place="category-card:" + role).replace(
+                "<a ", '<a class="' + classes[role] + '" ', 1)
+        image, title, button = (card_link(role) for role in ("image", "title", "button"))
+        def card(markup):
+            return '<article class="product-card">' + markup + '</article>'
+        self.assertEqual(self.check(card(image + title + button))["linksChecked"], 3)
+        for bad in ("", image + title, image + button, title + button,
+                    image + title + button + button,
+                    image + title + button.replace("category-card:button", "other:button"),
+                    image + title + button.replace('class="cta"', 'class="other"')):
+            with self.subTest(markup=bad[:40]):
+                with self.assertRaisesRegex(PipelineError, "AFFILIATE_RENDERED_LINK_INVALID_MARKUP"):
+                    self.check(card(bad))
+
     def test_static_page_without_affiliate_is_valid(self):
         self.assertEqual(self.check("<p>比較方法の説明です</p>")["linksChecked"], 0)
 

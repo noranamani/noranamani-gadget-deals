@@ -207,6 +207,7 @@ def product_card(item: dict, editorial_reason: str = "", sort_order: int = 0,
         {variant_note}
         {reason}
         <div class="shop">{esc(item.get('shopName'))}</div>
+        <p class="purchase-disclosure">広告・PR｜楽天市場</p>
         <a class="cta" href="{esc(item.get('url'))}" rel="sponsored nofollow noopener" target="_blank"{affiliate_attrs(item, placement + ":button")}>楽天市場で仕様・価格を確認</a>
       </div>
     </article>'''

@@ -18,14 +18,48 @@ class _OutboundParser(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.links = []
+        self.cards = []
+        self.article_stack = []
 
     def handle_starttag(self, tag, attrs):
+        row = dict(attrs)
+        if tag == "article":
+            card = [] if "product-card" in (row.get("class") or "").split() else None
+            self.article_stack.append(card)
+            if card is not None:
+                self.cards.append(card)
         if tag != "a":
             return
-        row = dict(attrs)
         href = row.get("href") or ""
         if "data-affiliate-code" in row or "hb.afl.rakuten.co.jp" in href:
             self.links.append(row)
+            for card in reversed(self.article_stack):
+                if card is not None:
+                    card.append(row)
+                    break
+
+    def handle_endtag(self, tag):
+        if tag == "article" and self.article_stack:
+            self.article_stack.pop()
+
+
+def _require_complete_card(anchors):
+    """Each rendered product must retain image, title and purchase links."""
+    roles = []
+    identities = set()
+    for anchor in anchors:
+        placement = anchor.get("data-affiliate-placement") or ""
+        prefix, sep, role = placement.rpartition(":")
+        if not sep or not prefix:
+            raise PipelineError("AFFILIATE_RENDERED_LINK_INVALID_MARKUP")
+        roles.append(role)
+        identities.add((prefix, anchor.get("data-affiliate-code"),
+                        anchor.get("data-affiliate-category"), anchor.get("href")))
+        required_class = {"image": "product-image", "title": "product-title-link", "button": "cta"}.get(role)
+        if required_class not in (anchor.get("class") or "").split():
+            raise PipelineError("AFFILIATE_RENDERED_LINK_INVALID_MARKUP")
+    if sorted(roles) != ["button", "image", "title"] or len(identities) != 1:
+        raise PipelineError("AFFILIATE_RENDERED_LINK_INVALID_MARKUP")
 
 
 def audit_affiliate_links(products: dict, pages: list[Path]) -> dict:
@@ -85,4 +119,6 @@ def audit_affiliate_links(products: dict, pages: list[Path]) -> dict:
                     or anchor.get("target") != "_blank"):
                 raise PipelineError("AFFILIATE_RENDERED_LINK_INVALID_MARKUP")
             inspected_links += 1
+        for card in parser.cards:
+            _require_complete_card(card)
     return {"pagesChecked": inspected_pages, "linksChecked": inspected_links}

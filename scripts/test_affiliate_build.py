@@ -94,6 +94,7 @@ class BuildAnalyticsTests(unittest.TestCase):
             self.assertIn("掲載開始前", usb)
             self.assertIn('data-affiliate-code="c:valid"', usb)
             self.assertIn('data-affiliate-placement="category-card:button"', usb)
+            self.assertIn('<p class="purchase-disclosure">広告・PR｜楽天市場</p>', usb)
             self.assertIn('data-affiliate-placement="category-card:title"', usb)
             self.assertIn('aria-label="65W USB-C充電器：楽天市場の商品ページを新しいタブで開く"', usb)
             self.assertIn('<h3><a class="product-title-link"', usb)
@@ -187,6 +188,18 @@ class BuildAnalyticsTests(unittest.TestCase):
                   patch.object(validate, "DATA", data),
                   patch.object(validate, "DOCS", docs)):
                 with self.assertRaisesRegex(SystemExit, "AFFILIATE_LINK_AUDIT_FAILED"):
+                    validate.main()
+            rendered_page.write_text(pristine_html)
+            # Remove one entire purchase anchor, leaving a visible product card.
+            import re
+            without_button, removed = re.subn(r'<a class="cta"[^>]*>楽天市場で仕様・価格を確認</a>',
+                                               "", pristine_html, count=1)
+            self.assertEqual(removed, 1)
+            rendered_page.write_text(without_button)
+            with (patch.object(validate, "CONFIG", cfg),
+                  patch.object(validate, "DATA", data),
+                  patch.object(validate, "DOCS", docs)):
+                with self.assertRaisesRegex(SystemExit, "AFFILIATE_LINK_AUDIT_FAILED_MARKUP"):
                     validate.main()
             rendered_page.write_text(pristine_html)
             (cfg / "analytics.json").write_text('{"ga4_measurement_id": "G-ABC12345"}')
