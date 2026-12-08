@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "collectedAt": "2026-12-07T21:10:07.048821Z",
-  "sourceCommit": "f1cbbb8b75b17f741771c43fe5b460c18f67f1c6",
-  "productsSha256": "57047233b58407358733ff19d08d17dcced1744fec344c0c0ebe012a82c7708c",
-  "historySha256": "9fed297cc6cda7f204ed6e6c2d896a7b781599aa3b8539136f1d0bee8985be6a",
+  "collectedAt": "2026-12-08T21:10:05.912767Z",
+  "sourceCommit": "5a0a12d570942aed5f2dc17f077fe837573b7d2b",
+  "productsSha256": "543f95b8f231dab7a73d505baf7f511488ea4f70a5f8bf704e32985809faf409",
+  "historySha256": "d00cd40bb14d05e13288cf655441eb3ed94ed8e700abdee2995689f7d4ba1f6d",
   "queriesSha256": "c720bb92c76e417a692996d89cb52faaca5bf982d9c4f9996a97890faa98917a",
   "siteConfigSha256": "7b6456fc1ca5d95042d3415faf6b7511452614ac86b4945832e59401819a0698",
   "affiliateVerified": true,
@@ -16,7 +16,7 @@
     },
     {
       "id": "wireless-charger",
-      "fetchedUnique": 50,
+      "fetchedUnique": 51,
       "displayed": 18
     },
     {
@@ -66,10 +66,10 @@
     }
   ],
   "historyPreservation": {
-    "previousKeys": 742,
-    "previousRecords": 22154,
-    "currentKeys": 747,
-    "currentRecords": 22699
+    "previousKeys": 747,
+    "previousRecords": 22699,
+    "currentKeys": 750,
+    "currentRecords": 23245
   },
   "affiliateVerificationMode": "maintenance_continuity_20261124",
   "affiliateOriginalProofExpiresAt": "2026-11-20T05:37:21.374999+00:00",
