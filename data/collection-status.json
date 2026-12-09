@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "collectedAt": "2026-12-08T21:10:05.912767Z",
-  "sourceCommit": "5a0a12d570942aed5f2dc17f077fe837573b7d2b",
-  "productsSha256": "543f95b8f231dab7a73d505baf7f511488ea4f70a5f8bf704e32985809faf409",
-  "historySha256": "d00cd40bb14d05e13288cf655441eb3ed94ed8e700abdee2995689f7d4ba1f6d",
+  "collectedAt": "2026-12-09T21:10:07.410245Z",
+  "sourceCommit": "cf9bcd1c9be5c41ab611393893cf87643918488a",
+  "productsSha256": "b5a22d8958ce629b843726ad7f40bc424bd7a6808e4c804480267cb9106c2a74",
+  "historySha256": "640681e6dba568c386bb16b515ac21e8e0efeb1858d5f41df7b0688486464f0d",
   "queriesSha256": "c720bb92c76e417a692996d89cb52faaca5bf982d9c4f9996a97890faa98917a",
   "siteConfigSha256": "7b6456fc1ca5d95042d3415faf6b7511452614ac86b4945832e59401819a0698",
   "affiliateVerified": true,
@@ -11,7 +11,7 @@
   "categories": [
     {
       "id": "usb-charger",
-      "fetchedUnique": 56,
+      "fetchedUnique": 55,
       "displayed": 18
     },
     {
@@ -36,7 +36,7 @@
     },
     {
       "id": "carplay-android-auto",
-      "fetchedUnique": 50,
+      "fetchedUnique": 51,
       "displayed": 18
     },
     {
@@ -51,7 +51,7 @@
     },
     {
       "id": "power-bank",
-      "fetchedUnique": 47,
+      "fetchedUnique": 48,
       "displayed": 18
     },
     {
@@ -66,10 +66,10 @@
     }
   ],
   "historyPreservation": {
-    "previousKeys": 747,
-    "previousRecords": 22699,
-    "currentKeys": 750,
-    "currentRecords": 23245
+    "previousKeys": 750,
+    "previousRecords": 23245,
+    "currentKeys": 755,
+    "currentRecords": 23792
   },
   "affiliateVerificationMode": "maintenance_continuity_20261124",
   "affiliateOriginalProofExpiresAt": "2026-11-20T05:37:21.374999+00:00",
