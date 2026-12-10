@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "collectedAt": "2026-12-09T21:10:07.410245Z",
-  "sourceCommit": "cf9bcd1c9be5c41ab611393893cf87643918488a",
-  "productsSha256": "b5a22d8958ce629b843726ad7f40bc424bd7a6808e4c804480267cb9106c2a74",
-  "historySha256": "640681e6dba568c386bb16b515ac21e8e0efeb1858d5f41df7b0688486464f0d",
+  "collectedAt": "2026-12-10T21:10:09.092936Z",
+  "sourceCommit": "59dbc4e19d3cf47e647ae515e4b98d06dc6bb896",
+  "productsSha256": "597740597883c5f386943998933877c728393311969f304fdb9bccd47fe8ce2e",
+  "historySha256": "6e77784c92709cf9ace6953bd74915c53addeece70c62bf6eb97348ab485bea0",
   "queriesSha256": "c720bb92c76e417a692996d89cb52faaca5bf982d9c4f9996a97890faa98917a",
   "siteConfigSha256": "7b6456fc1ca5d95042d3415faf6b7511452614ac86b4945832e59401819a0698",
   "affiliateVerified": true,
@@ -11,12 +11,12 @@
   "categories": [
     {
       "id": "usb-charger",
-      "fetchedUnique": 55,
+      "fetchedUnique": 56,
       "displayed": 18
     },
     {
       "id": "wireless-charger",
-      "fetchedUnique": 51,
+      "fetchedUnique": 52,
       "displayed": 18
     },
     {
@@ -26,17 +26,17 @@
     },
     {
       "id": "car-charger",
-      "fetchedUnique": 52,
+      "fetchedUnique": 51,
       "displayed": 18
     },
     {
       "id": "car-phone-holder",
-      "fetchedUnique": 58,
+      "fetchedUnique": 59,
       "displayed": 18
     },
     {
       "id": "carplay-android-auto",
-      "fetchedUnique": 51,
+      "fetchedUnique": 52,
       "displayed": 18
     },
     {
@@ -46,17 +46,17 @@
     },
     {
       "id": "mobile-router",
-      "fetchedUnique": 37,
+      "fetchedUnique": 38,
       "displayed": 18
     },
     {
       "id": "power-bank",
-      "fetchedUnique": 48,
+      "fetchedUnique": 49,
       "displayed": 18
     },
     {
       "id": "usb-c-cable",
-      "fetchedUnique": 44,
+      "fetchedUnique": 43,
       "displayed": 18
     },
     {
@@ -66,10 +66,10 @@
     }
   ],
   "historyPreservation": {
-    "previousKeys": 750,
-    "previousRecords": 23245,
-    "currentKeys": 755,
-    "currentRecords": 23792
+    "previousKeys": 755,
+    "previousRecords": 23792,
+    "currentKeys": 756,
+    "currentRecords": 24343
   },
   "affiliateVerificationMode": "maintenance_continuity_20261124",
   "affiliateOriginalProofExpiresAt": "2026-11-20T05:37:21.374999+00:00",
