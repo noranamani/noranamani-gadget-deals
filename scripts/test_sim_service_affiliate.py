@@ -15,33 +15,50 @@ from test_cloudflare_preview import CloudflarePreviewTests
 
 
 def config():
-    token = quote(base64.b64encode(json.dumps({"page": "url", "type": "text"}).encode()).decode(), safe="")
+    token = quote(base64.b64encode(json.dumps({
+        "page": "shop", "type": "pict", "col": 1, "cat": 1,
+        "ban": 2377895, "amp": False
+    }).encode()).decode(), safe="")
+    identity = "11111111.22222222.33333333.44444444"
     return {"enabled": True, "source_html":
-            '<a href="https://hb.afl.rakuten.co.jp/hgc/11111111.22222222.33333333.44444444/?pc='
-            + quote(sim.TARGET, safe="") + '&link_type=text&ut=' + token
+            '<a href="https://hb.afl.rakuten.co.jp/hsc/' + identity
+            + '/?link_type=pict&rafst=rmn&ut=' + token
             + '" target="_blank" rel="nofollow sponsored noopener" style="word-wrap:break-word;">'
-            + 'fixture mobile link</a>'}
+            + '<img src="https://hbb.afl.rakuten.co.jp/hsb/' + identity
+            + '/?me_id=2101065&me_adv_id=2377895&t=pict" border="0" style="margin:2px" alt="" title=""></a>'}
 
 
 class SimServiceTests(unittest.TestCase):
-    def test_strict_official_text_shape(self):
+    def test_strict_official_banner_shape(self):
         cfg = config()
         self.assertEqual(sim.validate(cfg), cfg)
         self.assertEqual(sim.block({"enabled": False, "source_html": None}), "")
         source = cfg["source_html"]
         for bad in (
             source + '<script>bad()</script>',
-            source.replace("network.mobile.rakuten.co.jp", "example.invalid"),
             source.replace("hb.afl.rakuten.co.jp", "hb.afl.rakuten.co.jp.example.invalid"),
-            source.replace("link_type=text", "link_type=pict"),
+            source.replace("hbb.afl.rakuten.co.jp", "example.invalid"),
+            source.replace("link_type=pict", "link_type=text"),
+            source.replace("rafst=rmn", "rafst=other"),
+            source.replace("me_id=2101065", "me_id=1"),
+            source.replace("me_adv_id=2377895", "me_adv_id=2377896"),
+            source.replace("/hsb/11111111", "/hsb/99999999"),
             source.replace('target="_blank"', 'target="_blank" onclick="bad()"'),
-            source.replace("fixture mobile link", "<img src=x>"),
-            source.replace("&link_type=text", "&pc=https%3A%2F%2Fexample.invalid&link_type=text"),
+            source.replace('alt=""', 'alt="" onerror="bad()"'),
+            source.replace('style="margin:2px"', 'style="width:100%"'),
         ):
             with self.assertRaises(PipelineError):
                 sim.validate({"enabled": True, "source_html": bad})
         with self.assertRaises(PipelineError):
             sim.validate({"enabled": False, "source_html": source})
+
+    def test_repository_configuration_is_valid(self):
+        from pathlib import Path
+        from pipeline_common import load_json
+        cfg = sim.validate(load_json(Path(__file__).resolve().parents[1] / sim.CONFIG))
+        if cfg["enabled"]:
+            self.assertEqual(sim.block(cfg).count(cfg["source_html"]), 1)
+            self.assertEqual(sim.block(cfg).count("<img "), 1)
 
     def fixture(self):
         f = CloudflarePreviewTests()
@@ -74,7 +91,9 @@ class SimServiceTests(unittest.TestCase):
         page = (f.output / "sim-optimizer.html").read_text(encoding="utf-8")
         self.assertIn(sim.block(config()), page)
         self.assertEqual(page.count(config()["source_html"]), 1)
-        self.assertEqual(page.replace(sim.block(config()), ""), old.decode().replace(
+        self.assertEqual(page.count("rafst=rmn"), 1)
+        self.assertIn("250×250", page)
+        self.assertEqual(page.replace(sim.block(config()), ""), old.decode().replace("\r\n", "\n").replace(
             cf.LEGACY + "/sim-optimizer.html", cf.SITE + "/sim-optimizer"))
         self.assertEqual((f.docs / "sim-optimizer.html").read_bytes(), old)
         self.assertIn(sim.DISCLOSURE, (f.output / "privacy.html").read_text(encoding="utf-8"))

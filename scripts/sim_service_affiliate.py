@@ -1,4 +1,4 @@
-"""Owner-issued Rakuten Mobile URL-generated text link, Cloudflare production only.
+"""Owner-issued Rakuten Mobile 250x250 banner, Cloudflare production only.
 
 Do not synthesize or edit provider HTML. Keep the independent product audit
 before this separately validated insertion. No service calls or credentials.
@@ -6,7 +6,6 @@ before this separately validated insertion. No service calls or credentials.
 from __future__ import annotations
 
 import base64
-import html
 import json
 import re
 from urllib.parse import parse_qs, urlsplit
@@ -16,17 +15,19 @@ from pipeline_common import PipelineError, load_json
 START = '<!-- cf-sim-service-affiliate-start -->'
 END = '<!-- cf-sim-service-affiliate-end -->'
 CONFIG = "config/sim-service-affiliate.json"
-TARGET = "https://network.mobile.rakuten.co.jp/"
-# Recognize only a plain, single text anchor as issued by URL link creation.
-# Other official formats require explicit review, not relaxed HTML validation.
+# Only the dedicated Rakuten Mobile banner format issued to the owner.
+# Both URLs must carry the same tracking identifier and the approved service.
 LINK = re.compile(
-    r'<a href="([^"<>\r\n]+)" target="_blank"'
-    r'(?: rel="nofollow sponsored noopener")? style="word-wrap:break-word;">'
-    r'([^<>\r\n]{1,300})</a>'
+    r'<a href="(https://hb\.afl\.rakuten\.co\.jp/hsc/([0-9a-f]{8}(?:\.[0-9a-f]{8}){3})/\?link_type=pict&rafst=rmn&ut=([A-Za-z0-9%+/=]+))"'
+    r' target="_blank" rel="nofollow sponsored noopener" style="word-wrap:break-word;">'
+    r'<img src="(https://hbb\.afl\.rakuten\.co\.jp/hsb/\2/\?me_id=2101065&me_adv_id=(2377895)&t=pict)"'
+    r' border="0" style="margin:2px" alt="" title=""></a>'
 )
 DISCLOSURE = (
     '<p>通信費診断ページには、楽天モバイルの広告（PR）が掲載される場合があります。'
     '紹介経由の契約で運営者が報酬を受け取る場合があります。'
+    '広告画像は楽天の配信サーバーから読み込まれ、閲覧時のIPアドレス等が楽天に送信される場合があります。'
+    '<a href="https://privacy.rakuten.co.jp/" target="_blank" rel="noopener noreferrer">楽天のプライバシーポリシー</a>もご確認ください。'
     '診断の計算や順位には広告の有無や報酬を反映しません。'
     '広告リンクを利用者がクリックした際、GA4に専用のクリックイベントを送信する場合があります。'
     '入力した通信量、料金、回線数、診断結果、リンクURLはこのイベントに含めません。</p>'
@@ -61,20 +62,14 @@ def validate(cfg):
     if not match:
         raise PipelineError("SIM_SERVICE_OFFICIAL_HTML_REQUIRED")
     try:
-        raw = html.unescape(match[1])
-        u = urlsplit(raw)
-        if (u.scheme != "https" or u.netloc != "hb.afl.rakuten.co.jp"
-                or u.fragment or not re.fullmatch(r"/hgc/[0-9a-f]{8}(?:\.[0-9a-f]{8}){3}/", u.path)):
-            raise ValueError()
-        q = parse_qs(u.query, strict_parsing=True, keep_blank_values=True)
-        if set(q) != {"pc", "link_type", "ut"} or any(len(v) != 1 for v in q.values()):
-            raise ValueError()
-        if q["pc"][0] not in (TARGET, TARGET.rstrip("/")) or q["link_type"] != ["text"]:
+        q = parse_qs(urlsplit(match[1]).query, strict_parsing=True, keep_blank_values=True)
+        if (set(q) != {"link_type", "rafst", "ut"} or q["link_type"] != ["pict"]
+                or q["rafst"] != ["rmn"] or len(q["ut"]) != 1):
             raise ValueError()
         payload = json.loads(base64.b64decode(q["ut"][0], validate=True))
-        if not isinstance(payload, dict) or payload.get("page") != "url" or payload.get("type") != "text":
-            raise ValueError()
-        if not html.unescape(match[2]).strip():
+        if (not isinstance(payload, dict) or set(payload) != {"page", "type", "col", "cat", "ban", "amp"}
+                or payload != {"page": "shop", "type": "pict", "col": 1, "cat": 1,
+                               "ban": int(match[5]), "amp": False}):
             raise ValueError()
     except (ValueError, TypeError, KeyError, UnicodeError):
         raise PipelineError("SIM_SERVICE_LINK_INVALID") from None
@@ -93,7 +88,7 @@ def block(cfg):
         '<p>楽天モバイルを比較候補にする場合は、公式の料金・対応エリア・端末・通話条件を確認し、'
         '診断に入力してください。この広告は診断結果に基づくおすすめではありません。'
         '紹介経由の契約で運営者が報酬を受け取る場合があります。</p>'
-        '<div style="overflow-wrap:anywhere">' + cfg["source_html"] + '</div>'
+        '<div style="text-align:center;overflow-x:auto;min-height:254px;max-width:100%;" role="group" aria-label="楽天モバイルの公式広告 250×250">' + cfg["source_html"] + '</div>'
         '<script>' + SCRIPT + '</script></section>' + END
     )
 
