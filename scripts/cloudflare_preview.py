@@ -24,6 +24,7 @@ from git_pipeline import valid_sha
 from pipeline_common import JST, PipelineError, digest, load_json, timestamp, write_json
 from publication_pipeline import validate_site_publication, verify_bundle
 from rakuten_campaign_banner import apply as apply_campaign_banner
+from sim_service_affiliate import apply as apply_sim_service_affiliate
 
 SITE = "https://noranamani-gadget-deals.pages.dev"
 LEGACY = "https://noranamani.github.io/noranamani-gadget-deals"
@@ -162,6 +163,8 @@ def prepare(root, bundle, output, previous, source_commit, now):
     # Keep the independent product audit strict, then validate and insert the
     # exact owner-supplied campaign HTML without changing the audited links.
     apply_campaign_banner(root, output)
+    if mode == "production":
+        apply_sim_service_affiliate(root, output)
     (output / "_headers").write_text(PRODUCTION_HEADERS if mode == "production" else HEADERS, encoding="utf-8", newline="\n")
     write_json(output / "release-status.json", {
         "schemaVersion": 1, "mode": mode, "sourceCommit": source_commit,
