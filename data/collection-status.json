@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "collectedAt": "2026-12-10T21:10:09.092936Z",
-  "sourceCommit": "59dbc4e19d3cf47e647ae515e4b98d06dc6bb896",
-  "productsSha256": "597740597883c5f386943998933877c728393311969f304fdb9bccd47fe8ce2e",
-  "historySha256": "6e77784c92709cf9ace6953bd74915c53addeece70c62bf6eb97348ab485bea0",
+  "collectedAt": "2026-12-11T21:10:05.997474Z",
+  "sourceCommit": "d23786b0a2559b8b112b9ae7bda52daff05d506f",
+  "productsSha256": "4e925ba7dd2726a7e504aec7acc5f59ea64009f3411998e0e8576ed2ea6c8ca3",
+  "historySha256": "d75bd9507ad4854b653522ba2aaca7a56fb93ea0cca0af4a87593b12ea4863bc",
   "queriesSha256": "c720bb92c76e417a692996d89cb52faaca5bf982d9c4f9996a97890faa98917a",
   "siteConfigSha256": "7b6456fc1ca5d95042d3415faf6b7511452614ac86b4945832e59401819a0698",
   "affiliateVerified": true,
@@ -11,12 +11,12 @@
   "categories": [
     {
       "id": "usb-charger",
-      "fetchedUnique": 56,
+      "fetchedUnique": 55,
       "displayed": 18
     },
     {
       "id": "wireless-charger",
-      "fetchedUnique": 52,
+      "fetchedUnique": 53,
       "displayed": 18
     },
     {
@@ -26,7 +26,7 @@
     },
     {
       "id": "car-charger",
-      "fetchedUnique": 51,
+      "fetchedUnique": 52,
       "displayed": 18
     },
     {
@@ -51,7 +51,7 @@
     },
     {
       "id": "power-bank",
-      "fetchedUnique": 49,
+      "fetchedUnique": 48,
       "displayed": 18
     },
     {
@@ -61,15 +61,15 @@
     },
     {
       "id": "usb-c-hub",
-      "fetchedUnique": 56,
+      "fetchedUnique": 55,
       "displayed": 18
     }
   ],
   "historyPreservation": {
-    "previousKeys": 755,
-    "previousRecords": 23792,
-    "currentKeys": 756,
-    "currentRecords": 24343
+    "previousKeys": 756,
+    "previousRecords": 24343,
+    "currentKeys": 762,
+    "currentRecords": 24894
   },
   "affiliateVerificationMode": "maintenance_continuity_20261124",
   "affiliateOriginalProofExpiresAt": "2026-11-20T05:37:21.374999+00:00",
