@@ -1,28 +1,28 @@
 {
-  "generatedAt": "2026-12-05T21:40:01.310626+00:00",
-  "sourceProductsSha256": "c3dfa4bee11c2fef43d83dab8fe28bf6754607e2056971eda79d67e203a09ab7",
-  "weekLabel": "2026/11/30〜2026/12/06",
+  "generatedAt": "2026-12-12T21:40:01.282412+00:00",
+  "sourceProductsSha256": "c2906168ac5ee20b997200774180b5bc5e93334715107ca5d961f9deed28cf0f",
+  "weekLabel": "2026/12/07〜2026/12/13",
   "title": "ガジェット価格ウォッチ：掲載価格と価格履歴を確認",
   "intro": "掲載商品の価格と保存済みの価格履歴を整理しました。販売条件は各販売ページで確認してください。",
   "featured": [
     {
-      "code": "ugreen-gear:10001405",
+      "code": "tamadenco:10001218",
       "comment": "保存済みの価格履歴に対する値下がり候補です。"
     },
     {
-      "code": "ugreen-gear:10001082",
+      "code": "thinkrich:10040559",
       "comment": "保存済みの価格履歴に対する値下がり候補です。"
     },
     {
-      "code": "ugreen-gear:10000554",
+      "code": "silicon-power-direct:10000103",
       "comment": "保存済みの価格履歴に対する値下がり候補です。"
     },
     {
-      "code": "lilyan:10000258",
+      "code": "smarkey:10000485",
       "comment": "保存済みの価格履歴に対する値下がり候補です。"
     },
     {
-      "code": "sbyselectlab:10001679",
+      "code": "jandkshop:10000248",
       "comment": "保存済みの価格履歴に対する値下がり候補です。"
     }
   ],
