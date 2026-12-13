@@ -1,6 +1,11 @@
 name: Gadget Sunday note material recovery (no note.com writes)
 on:
   workflow_dispatch:
+  # Windows pushes the verified weekly editorial at 06:40 JST. A push
+  # prepares the corresponding note bundle, never a new editorial or a post.
+  push:
+    branches: [main]
+    paths: ['data/note-weekly.json']
   schedule:
     # 07:05 and 07:35 JST Sunday. Each can be delayed up to eight hours.
     - cron: '5 22 * * 6'
@@ -31,7 +36,7 @@ jobs:
           GADGET_SUNDAY_RECOVERY: APPROVED
         run: |
           set -eu
-          if [ "$GITHUB_EVENT_NAME" != schedule ]; then
+          if [ "$GITHUB_EVENT_NAME" != schedule ] && [ "$GITHUB_EVENT_NAME" != push ]; then
             python -X utf8 scripts/recover_sunday_note.py
             echo 'Manual request: no files or note articles written.' >> "$GITHUB_STEP_SUMMARY"
             exit 0

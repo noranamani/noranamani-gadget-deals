@@ -11,9 +11,10 @@ from windows_editorial import weekly
 
 ROOT = Path(__file__).resolve().parents[1]
 
-def plan(root: Path, now: datetime) -> dict:
+def plan(root: Path, now: datetime, *, existing_only: bool = False) -> dict:
     jst = now.astimezone(JST)
-    if jst.weekday() != 6 or not (time(7, 0) <= jst.time() <= time(18, 0)):
+    start = time(6, 40) if existing_only else time(7, 0)
+    if jst.weekday() != 6 or not (start <= jst.time() <= time(18, 0)):
         return {"status": "outside_window"}
     expected = week_label(jst.date())
     current = load_json(root / "data/note-weekly.json")
@@ -23,6 +24,10 @@ def plan(root: Path, now: datetime) -> dict:
         return {"status": "already_current"}
     if str(current.get("weekLabel", "")) >= expected:
         raise PipelineError("NOTE_EDITORIAL_WEEK_CONFLICT")
+    if existing_only:
+        # A Windows editorial push can wake material preparation, but cannot
+        # authorize generation of an editorial absent from that source.
+        return {"status": "current_week_editorial_not_ready"}
     # An 8-hour delayed cron may run long after 06:40 JST. It still uses
     # the real collection timestamp, matching source hash and same-day data.
     proposal = weekly(root, now, max_collection_age_hours=11)
@@ -36,10 +41,11 @@ def main() -> int:
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args()
     try:
-        result = plan(args.root, datetime.now(timezone.utc))
+        event = os.environ.get("GITHUB_EVENT_NAME")
+        if args.apply and (event not in ("schedule", "push") or os.environ.get("GADGET_SUNDAY_RECOVERY") != "APPROVED"):
+            raise PipelineError("GADGET_RECOVERY_NOT_APPROVED")
+        result = plan(args.root, datetime.now(timezone.utc), existing_only=(event == "push"))
         if args.apply:
-            if os.environ.get("GITHUB_EVENT_NAME") != "schedule" or os.environ.get("GADGET_SUNDAY_RECOVERY") != "APPROVED":
-                raise PipelineError("GADGET_RECOVERY_NOT_APPROVED")
             if result["status"] == "ready":
                 target = args.root / "data/note-weekly.json"
                 temp = target.with_name("note-weekly.json.recovery-tmp")
