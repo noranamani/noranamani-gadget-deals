@@ -35,6 +35,26 @@ class RecoveryPlannerTests(unittest.TestCase):
             self.assertEqual(recover.plan(Path('/unused'), SUNDAY + timedelta(hours=11))['status'], 'outside_window')
             reader.assert_not_called()
 
+    def test_windows_push_prepares_current_editorial_at_0640_without_regeneration(self):
+        with patch.object(recover, 'load_json', return_value={'weekLabel':'2026/11/02〜2026/11/08'}), \
+             patch.object(recover, 'weekly') as generator:
+            result = recover.plan(Path('/unused'), SUNDAY - timedelta(minutes=30), existing_only=True)
+        self.assertEqual(result['status'], 'already_current')
+        generator.assert_not_called()
+
+    def test_windows_push_with_old_editorial_cannot_generate(self):
+        with patch.object(recover, 'load_json', return_value={'weekLabel':'2026/10/26〜2026/11/01'}), \
+             patch.object(recover, 'weekly') as generator:
+            result = recover.plan(Path('/unused'), SUNDAY, existing_only=True)
+        self.assertEqual(result['status'], 'current_week_editorial_not_ready')
+        generator.assert_not_called()
+
+    def test_windows_push_does_not_backdate_or_prepare_early(self):
+        with patch.object(recover, 'load_json') as reader:
+            for offset in (timedelta(minutes=-31), timedelta(days=1), timedelta(hours=11)):
+                self.assertEqual(recover.plan(Path('/unused'), SUNDAY+offset, existing_only=True)['status'], 'outside_window')
+            reader.assert_not_called()
+
     def test_future_week_never_overwritten(self):
         with patch.object(recover, 'load_json', return_value={'weekLabel':'2026/11/09〜2026/11/15'}), \
              patch.object(recover, 'weekly') as generator:
