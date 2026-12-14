@@ -34,14 +34,22 @@ async function run() {
       await page.evaluate(() => document.fonts.ready);
     };
     async function reached(link, label) {
-      const result = await link.evaluate(el => {
+      const visible = el => {
         const b = el.getBoundingClientRect(), box = el.parentElement.getBoundingClientRect();
         const hit = document.elementFromPoint(b.left + b.width/2, b.top + b.height/2);
         return document.activeElement === el && el.contains(hit)
           && b.top >= Math.max(0, box.top) - 1 && b.bottom <= Math.min(innerHeight, box.bottom) + 1
           && b.left >= Math.max(0, box.left) - 1 && b.right <= Math.min(innerWidth, box.right) + 1;
-      });
-      assert.ok(result, label);
+      };
+      // Native snap scrolling can finish after the keyboard event.
+      if (!await link.evaluate(visible)) {
+        await page.waitForFunction(visible, await link.elementHandle(), {timeout:1500})
+          .catch(async () => {
+            const b = await link.boundingBox();
+            const v = page.viewportSize();
+            assert.fail(label + " bounds=" + JSON.stringify(b) + " viewport=" + JSON.stringify(v));
+          });
+      }
     }
 
     const sizes = [[1440,940],[1366,768],[1280,720],[1280,600],[1024,480],
@@ -107,6 +115,35 @@ async function run() {
         assert.ok(clear, label + " footer covered");
       }
     }
+    // Resize an already open window with keyboard focus on the last item.
+    // Also test text-only zoom, independently of browser viewport zoom.
+    for (const font of [16, 20, 24, 32]) {
+      await view(1440,960);
+      await page.evaluate(n => { document.documentElement.style.fontSize = n + "px"; }, font);
+      await links.first().focus();
+      await page.keyboard.press("Tab");
+      await links.last().focus();
+      for (const [width,height] of [[1280,600],[1024,480],[901,360],[901,241],[901,240],
+                                     [900,370],[667,330],[320,500],[1280,420],[1366,768],[1440,960]]) {
+        await page.setViewportSize({width,height});
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        const label = width + "x" + height + " at " + font + "px";
+        await reached(links.last(), label + " resized");
+        await page.keyboard.press("Shift+Tab");
+        await reached(links.nth(-2), label + " previous");
+        await page.keyboard.press("Tab");
+        await reached(links.last(), label + " last");
+        await links.first().focus();
+        await reached(links.first(), label + " first");
+        const inside = await nav.evaluate(el => {
+          const r = el.getBoundingClientRect();
+          return r.top >= document.querySelector("header").getBoundingClientRect().bottom - 1
+            && r.bottom <= innerHeight + 1 && document.documentElement.scrollWidth <= innerWidth + 1;
+        });
+        assert.ok(inside, label + " header or viewport overlap");
+        await links.last().focus();
+      }
+    }
     // Verify real keyboard activation without following any off-site link.
     await view(1024, 420);
     const last = links.last();
@@ -116,7 +153,7 @@ async function run() {
     await reached(last, "last link");
     await page.keyboard.press("Enter");
     await page.waitForURL(origin + expected);
-    console.log("Menu passed at " + sizes.length + " viewport sizes, including last-link activation.");
+    console.log("Menu passed at " + sizes.length + " viewport sizes, 44 live resizes and last-link activation.");
   } finally {
     await browser.close();
   }
