@@ -29,7 +29,7 @@ from sim_service_affiliate import apply as apply_sim_service_affiliate
 SITE = "https://noranamani-gadget-deals.pages.dev"
 LEGACY = "https://noranamani.github.io/noranamani-gadget-deals"
 STATIC = {"assets/style.css", "feed.json", "robots.txt", "sitemap.xml"}
-REQUIRED = STATIC | {"index.html", "sim-optimizer.html", "product-selector.html", "comparisons.html", "privacy.html", "methodology.html", "categories.html", "deals.html", "price-drops.html"}
+REQUIRED = STATIC | {"index.html", "sim-optimizer.html", "product-selector.html", "charger-planner.html", "comparisons.html", "privacy.html", "methodology.html", "categories.html", "deals.html", "price-drops.html"}
 HEADERS = "/*\n  X-Robots-Tag: noindex\n"
 PRODUCTION_HEADERS = "/release-status.json\n  X-Robots-Tag: noindex\n"
 MAX_BYTES = 8_000_000

@@ -24,6 +24,7 @@ from pipeline_common import PipelineError
 ROOT = Path(__file__).resolve().parents[1]
 SITE_URL = "https://noranamani.github.io/noranamani-gadget-deals"
 FILES = ("index.html", "sim-optimizer.html", "product-selector.html", "sitemap.xml")
+PLANNER = "charger-planner.html"
 SOURCE_FILES = ("feed.json", "robots.txt")
 MAX_BODY_BYTES = 2_000_000
 
@@ -52,7 +53,7 @@ def public_url(site_url, name):
 
 
 def fetch_public(name: str, *, site_url=SITE_URL) -> Response:
-    if name not in FILES + SOURCE_FILES + ("release-status.json",):
+    if name not in FILES + SOURCE_FILES + ("release-status.json", PLANNER):
         raise ValueError("FILE_NOT_ALLOWED")
     url = site_url + "/" if name == "index.html" and site_url == SITE_URL else public_url(site_url, name)
     request = urllib.request.Request(
@@ -135,18 +136,48 @@ def inspect_page(name: str, response: Response, measurement_id: str, *, site_url
             return "SELECTOR_CONTROLS_MISSING"
         if response.body.count('window.gtag("event", "product_selector_used")') != 1:
             return "SELECTOR_USAGE_EVENT_MISSING_OR_DUPLICATE"
+    if name == PLANNER:
+        if not all(marker in response.body for marker in (
+                'id="power-go"', 'id="power-output"', 'id="power-margin"',
+                'id="need1"', 'id="port1"', 'function calculate(')):
+            return "PLANNER_CONTROLS_MISSING"
+        if response.body.count('window.gtag("event", "charger_planner_used")') != 1:
+            return "PLANNER_USAGE_EVENT_MISSING_OR_DUPLICATE"
     return "READY"
+
+
+def check_advertised_planner(result, responses, get, measurement_id, site_url):
+    """Keep the archived two-tool release valid until the new one is served."""
+    home = responses.get("index.html")
+    sitemap = responses.get("sitemap.xml")
+    linked = home is not None and f'href="{PLANNER}"' in home.body
+    listed = False
+    if sitemap is not None and result.get("sitemap.xml") == "READY":
+        listed = any(node.text == public_url(site_url, PLANNER) for node in
+                     ET.fromstring(sitemap.body).iter() if node.tag.rsplit("}", 1)[-1] == "loc")
+    if not linked and not listed:
+        return
+    if not linked or not listed:
+        result[PLANNER] = "PLANNER_DISCOVERY_MISMATCH"
+        return
+    try:
+        result[PLANNER] = inspect_page(PLANNER, get(PLANNER), measurement_id, site_url=site_url)
+    except (OSError, TimeoutError, ValueError, urllib.error.URLError):
+        result[PLANNER] = "HTTP_UNAVAILABLE"
 
 
 def inspect_site(get, measurement_id: str, *, site_url=SITE_URL) -> dict[str, str]:
     if not re.fullmatch(r"G-[A-Z0-9]{6,16}", measurement_id):
         raise ValueError("GA4_ID_INVALID")
     result = {}
+    responses = {}
     for name in FILES:
         try:
-            result[name] = inspect_page(name, get(name), measurement_id, site_url=site_url)
+            responses[name] = get(name)
+            result[name] = inspect_page(name, responses[name], measurement_id, site_url=site_url)
         except (OSError, TimeoutError, ValueError, urllib.error.URLError):
             result[name] = "HTTP_UNAVAILABLE"
+    check_advertised_planner(result, responses, get, measurement_id, site_url)
     return result
 
 

@@ -11,6 +11,7 @@ from affiliate_quality import (displayable, listing_period, merchant_promotion_c
                                recommendable, variant_price_uncertain)
 from sim_optimizer import SIM_STYLE, sim_page
 from product_selector import MAX_PER_CATEGORY, SELECTOR_STYLE, selector_page
+import charger_planner
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
@@ -215,7 +216,7 @@ def product_card(item: dict, editorial_reason: str = "", sort_order: int = 0,
 
 def free_tool_schema(site: dict, active_page: str, canonical_file: str,
                      description: str) -> str:
-    """Machine-readable, factual metadata for the two browser-based free tools.
+    """Machine-readable, factual metadata for the browser-based free tools.
 
     No fabricated reviews, ratings, live mobile tariffs, or ranking promises.
     Only the canonical tool URLs get WebApplication markup.
@@ -225,6 +226,7 @@ def free_tool_schema(site: dict, active_page: str, canonical_file: str,
                           "FinanceApplication"),
         "product-selector": ("product-selector.html", "ガジェット選定・価格比較ツール",
                              "ShoppingApplication"),
+        "charger-planner": (charger_planner.FILENAME, charger_planner.TITLE, "UtilitiesApplication"),
     }
     if active_page not in details:
         return ""
@@ -291,6 +293,10 @@ def layout(site: dict, title: str, body: str, description: str = "",
             f'各カテゴリの比較可能な商品を最大{MAX_PER_CATEGORY}件掲載する無料ツールです。</p>'
             '<p><a class="category-chip" href="product-selector.html">ガジェット選定・価格比較ツールを使う</a></p>'
         )
+        if active_category_id in {"usb-charger", "usb-c-cable"} or canonical_file in {
+                "comparison-usb-charger-65w.html", "comparison-usb-charger-100w.html"}:
+            tools += ('<p>パソコンとスマホを一緒に充電する方へ。合計と各ポートの配分を確認できます。</p>'
+                      '<p><a class="category-chip" href="charger-planner.html">必要なワット数を計算する</a></p>')
         if active_category_id == "mobile-router":
             tools += (
                 '<p>回線契約の料金も見直す場合は、現在の契約と乗り換え候補の初年度総額を比較できます。</p>'
@@ -331,6 +337,11 @@ def layout(site: dict, title: str, body: str, description: str = "",
     deals_class = ' class="active"' if active_page == "deals" else ""
     sim_class = ' class="active"' if active_page == "sim-optimizer" else ""
     selector_class = ' class="active"' if active_page == "product-selector" else ""
+    # The historical two-tool recovery also calls layout(). It cannot link to
+    # files outside its fixed archive. Only a complete build emits this link.
+    power_attr = ' class="active" aria-current="page"' if active_page == "charger-planner" else ""
+    power_nav = (f'<a{power_attr} href="charger-planner.html">充電器の出力計算</a>'
+                 if site.get("_planner_built") else "")
     css_tag = f"<style>{page_css}</style>" if page_css else ""
     sidebar = f'''<aside class="side-nav" aria-label="カテゴリナビゲーション">
       <div class="side-nav-title">カテゴリ</div>
@@ -341,6 +352,7 @@ def layout(site: dict, title: str, body: str, description: str = "",
       <a{deals_class} href="deals.html">今日の特価候補</a>
       <a{sim_class} href="sim-optimizer.html">通信費診断</a>
       <a{selector_class} href="product-selector.html">ガジェット選定</a>
+      {power_nav}
     </aside>'''
     return f'''<!doctype html>
 <html lang="ja"><head>
@@ -400,6 +412,7 @@ document.addEventListener("click", function(event) {{
 
 def main() -> None:
     site = load(CONFIG / "site.json", {})
+    site = {**site, "_planner_built": True}
     products = load(DATA / "products.json", {"categories": [], "deals": [], "stats": {}})
     editorial = load(DATA / "editorial.json", {})
     comparison_config = load(CONFIG / "comparisons.json", {"pages": []})
@@ -496,6 +509,7 @@ def main() -> None:
         '<h2><a href="product-selector.html">ガジェット選定・価格比較ツール</a></h2>'
         '<p>予算、レビュー件数、価格と比較スコアで、掲載商品をすばやく比較できます。</p>'
         '<a class="cta" href="product-selector.html">条件で商品を探す</a>'
+        '<p><a href="charger-planner.html">USB-C充電器は何W必要？ 同時充電の合計と配分を計算する →</a></p>'
         '</div></section>'
     )
     if price_drop_items:
@@ -692,7 +706,9 @@ def main() -> None:
         deal_body += '<div class="grid">' + ''.join(product_card(x, featured_reasons.get(x.get("code"), ""), placement="deals-page") for x in deals) + '</div>'
     else:
         deal_body += '<div class="empty">価格履歴が十分にたまるまで、特価候補は表示しません。</div>'
-    (DOCS / "deals.html").write_text(layout(site, "今日の特価候補", deal_body, active_page="deals", canonical_file="deals.html"), encoding="utf-8")
+    (DOCS / "deals.html").write_text(layout(site, "今日の特価候補", deal_body,
+        "楽天市場のガジェットから、保存した価格履歴と比べて安くなった候補を抽出。現在価格、送料、レビュー、値下がり幅を見比べられます。",
+        active_page="deals", canonical_file="deals.html"), encoding="utf-8")
 
     method_body = '''<section class="hero compact"><h1>比較方法</h1><p>価格だけに偏らない比較スコアと、保存した価格履歴を組み合わせています。</p></section>
 <section class="prose"><h2>比較スコア</h2><p>レビュー平均、レビュー件数、同一検索カテゴリ内の相対価格、送料無料、ポイント倍率、価格履歴上の値下がりを組み合わせた参考値です。製品性能そのものを表す点数ではありません。</p>
@@ -700,10 +716,25 @@ def main() -> None:
 <h2>仕様選択がある商品</h2><p>条件別比較では、商品名に複数の容量や出力が含まれる商品は、表示価格が対象仕様の価格とは限らないため「仕様選択あり」と表示し、比較スコア上位・価格順・値下がり順の価格比較対象から外します。</p>
 <h2>特価候補</h2><p>最低5回の価格記録がある商品について、直近価格履歴の中央値から原則10%以上安い場合などを候補にします。仕様や掲載期間が不確かな商品は特価ランキングから除きます。市場全体の最安値を保証するものではありません。</p>
 <h2>比較コメント</h2><p>楽天APIから取得した事実と、このサイトの価格履歴を根拠に短い比較コメントを掲載します。APIにない仕様や実測性能は掲載しません。</p></section>'''
-    (DOCS / "methodology.html").write_text(layout(site, "比較方法", method_body, canonical_file="methodology.html"), encoding="utf-8")
+    (DOCS / "methodology.html").write_text(layout(site, "比較方法", method_body,
+        "ガジェットの比較スコアと値下がり率の読み方を解説。価格履歴の中央値、送料やポイントの扱い、容量や出力を選ぶ商品の注意点を確認できます。",
+        canonical_file="methodology.html"), encoding="utf-8")
 
     privacy_body = '''<section class="hero compact"><h1>運営・プライバシー</h1></section><section class="prose"><h2>運営</h2><p>noranamani が、ガジェット選びの比較材料を提供する目的で運営しています。</p><h2>広告について</h2><p>当サイトは楽天アフィリエイトを利用しています。リンク経由の購入により運営者が紹介料を受け取る場合があります。</p><h2>データについて</h2><p>価格、レビュー、送料等は更新時点の楽天市場APIデータです。店舗の商品名にあるセール文言やクーポン条件は未検証です。正確な最新情報は販売ページをご確認ください。</p><h2>アクセス計測について</h2><p>当サイトはGoogle Analytics 4（GA4）を利用して、ページ閲覧数、楽天アフィリエイトリンクへのクリック、無料ツールが実際に操作されたかを計測しています。無料ツールの利用イベントはページごとに初回操作時だけ送信し、入力した通信量・料金・予算・絞り込み条件などの値は送信しません。GA4により、Cookieや端末・アクセス状況に関する情報がGoogleに送信されることがあります。サイト独自のクリックイベントでは商品コード・カテゴリ・掲載位置を送信しますが、楽天のアフィリエイトURL全文や購入内容を送信しません。GA4だけでは楽天での購入完了や成果報酬を把握できません。</p><p>詳細は<a href="https://policies.google.com/privacy?hl=ja" rel="noopener" target="_blank">Googleのプライバシーポリシー</a>をご確認ください。</p></section>'''
-    (DOCS / "privacy.html").write_text(layout(site, "運営・プライバシー", privacy_body, canonical_file="privacy.html"), encoding="utf-8")
+    privacy_body += ('<section class="prose"><h2>充電器の出力計算</h2><p>入力したW数、余裕率と計算結果は'
+                     '端末内だけで処理します。計算機能を使ったことだけをページごとに一度集計します。</p></section>')
+    (DOCS / "privacy.html").write_text(layout(site, "運営・プライバシー", privacy_body,
+        "ガジェット比較サイトの運営方針、楽天アフィリエイトの利用、アクセス解析と無料ツールの入力情報の扱いについてご案内します。",
+        canonical_file="privacy.html"), encoding="utf-8")
+
+    (DOCS / charger_planner.FILENAME).write_text(
+        layout(site, charger_planner.TITLE,
+               charger_planner.planner_page(
+                   {cat["id"] for cat in products.get("categories", [])},
+                   {row["spec"]["id"] for row in comparison_pages}),
+               charger_planner.DESCRIPTION, active_page="charger-planner",
+               canonical_file=charger_planner.FILENAME, page_css=charger_planner.STYLE),
+        encoding="utf-8")
     (DOCS / "sim-optimizer.html").write_text(
         layout(site, "家族の通信費・格安SIM見直し診断",
                sim_page(show_router=bool(category_by_id.get("mobile-router"))), "料金・通信量を入力して、現在の回線契約と候補A・Bの初年度費用を比較する無料ツール。入力内容は端末内だけで処理します。",
@@ -726,7 +757,7 @@ def main() -> None:
     (DOCS / "robots.txt").write_text(robots, encoding="utf-8")
 
     if site_url:
-        pages = ["index.html", "categories.html", "comparisons.html", "price-drops.html", "deals.html", "methodology.html", "privacy.html", "sim-optimizer.html", "product-selector.html"]
+        pages = ["index.html", "categories.html", "comparisons.html", "price-drops.html", "deals.html", "methodology.html", "privacy.html", "sim-optimizer.html", "product-selector.html", charger_planner.FILENAME]
         pages += [category_filename(str(cat.get("id") or "")) for cat in products.get("categories", [])]
         pages += [comparison_filename(str(row["spec"].get("id") or "")) for row in comparison_pages]
         urls = "".join(f"<url><loc>{esc(site_url + '/' + p)}</loc></url>" for p in pages)
