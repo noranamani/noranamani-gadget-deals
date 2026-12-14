@@ -416,6 +416,18 @@ document.addEventListener("click", function(event) {{
 </body></html>'''
 
 
+def home_quick_tools() -> str:
+    """Shortcuts for a complete build. Archived two-tool bundles do not call this."""
+    return (
+        '<nav class="home-tools" aria-label="やりたいことから選ぶ">'
+        '<a href="product-selector.html">予算で絞り込む</a>'
+        '<a href="charger-planner.html">充電器のW数を計算</a>'
+        '<a href="price-drops.html">値下がりを見る</a>'
+        '<a href="sim-optimizer.html">通信費を比べる</a>'
+        '</nav>'
+    )
+
+
 def main() -> None:
     site = load(CONFIG / "site.json", {})
     site = {**site, "_planner_built": True}
@@ -491,7 +503,7 @@ def main() -> None:
         if code in all_by_code and quality_ok(all_by_code[code]):
             featured.append(product_card(all_by_code[code], reason, placement="home-featured"))
 
-    hero = f'''<section class="hero"><p class="eyebrow">毎日自動更新</p><h1>{esc(editorial.get('dailyHeadline') or site.get('tagline'))}</h1><p>{esc(editorial.get('dailySummary'))}</p><div class="stats"><span>取得商品 {int(products.get('stats',{}).get('products',0))}</span><span>追跡商品 {int(products.get('stats',{}).get('tracked',0))}</span><span>特価候補 {len(safe_deals)}</span></div></section>'''
+    hero = f'''<section class="hero"><p class="eyebrow">毎日自動更新</p><h1>{esc(editorial.get('dailyHeadline') or site.get('tagline'))}</h1><p>{esc(editorial.get('dailySummary'))}</p><div class="stats"><span>取得商品 {int(products.get('stats',{}).get('products',0))}</span><span>追跡商品 {int(products.get('stats',{}).get('tracked',0))}</span><span>特価候補 {len(safe_deals)}</span></div>{home_quick_tools()}</section>'''
     quick_links = "".join(
         f'<a class="category-chip" href="{esc(category_filename(str(cat.get("id") or "")))}">{esc(cat.get("name"))}</a>'
         for cat in products.get("categories", [])

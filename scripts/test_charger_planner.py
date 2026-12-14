@@ -13,6 +13,17 @@ from test_live_tools import ID, snapshots
 
 
 class PlannerTests(unittest.TestCase):
+    def test_home_shortcuts_are_local_and_legacy_layout_remains_independent(self):
+        html = build_site.home_quick_tools()
+        self.assertEqual(re.findall(r'href="([^"]+)"', html), [
+            "product-selector.html", planner.FILENAME, "price-drops.html", "sim-optimizer.html"])
+        self.assertNotIn("data-affiliate", html)
+        self.assertNotIn("<script", html)
+        legacy = build_site.layout({}, "確認", "<h1>過去のデータ</h1>",
+                                   active_page="home", canonical_file="index.html")
+        self.assertNotIn(planner.FILENAME, legacy)
+        self.assertNotIn("home-tools", legacy)
+
     def test_output_does_not_depend_on_prices_or_future_comparisons(self):
         empty = planner.planner_page(set(), set())
         self.assertNotIn("category-usb-charger.html", empty)

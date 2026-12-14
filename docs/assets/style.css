@@ -10,3 +10,12 @@
 .skip-link:focus{transform:none}
 .skip-link:focus-visible,.breadcrumb a:focus-visible,#page-heading:focus-visible{outline:3px solid #1264a3;outline-offset:3px}
 #page-heading{scroll-margin-top:6rem}
+/* The mobile header collapses its own menu. Keep in-page navigation available. */
+main nav.guide-box{display:block;margin-bottom:20px}
+main nav.guide-box .category-chip,main nav.guide-box .section-head>a{display:inline-flex;align-items:center;min-height:44px}
+main .home-tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:20px;max-width:840px}
+.home-tools a{display:flex;justify-content:center;align-items:center;min-height:46px;padding:9px 6px;text-align:center;background:white;color:#114e83;border:1px solid #bdd4ea;border-radius:12px;font-size:.93rem;font-weight:700;line-height:1.4;text-decoration:none}
+.home-tools a:first-child{color:white;background:#125b92;border-color:#125b92}
+.home-tools a:hover{text-decoration:underline;text-underline-offset:3px}
+.home-tools a:focus-visible,main nav.guide-box a:focus-visible{outline:3px solid #1264a3;outline-offset:2px}
+@media(max-width:810px){main .home-tools{grid-template-columns:repeat(2,minmax(0,1fr))}.home-tools a{font-size:clamp(.82rem,3.85vw,.94rem)}}
