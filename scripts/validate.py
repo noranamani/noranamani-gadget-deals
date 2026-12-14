@@ -78,7 +78,7 @@ def main():
     rendered_pages = [DOCS / "index.html", DOCS / "sim-optimizer.html", DOCS / "product-selector.html", DOCS / "categories.html",
                       DOCS / "comparisons.html", DOCS / "price-drops.html",
                       DOCS / "deals.html", DOCS / "methodology.html",
-                      DOCS / "privacy.html", *category_pages, *comparison_pages]
+                      DOCS / "privacy.html", DOCS / "charger-planner.html", *category_pages, *comparison_pages]
     site_url = str(load(CONFIG / "site.json").get("site_url") or "").rstrip("/")
     if {p.name for p in DOCS.glob("comparison-*.html")} != {p.name for p in comparison_pages}:
         fail("COMPARISON_PAGE_SET_MISMATCH")
@@ -115,11 +115,12 @@ def main():
             if f'<link rel="canonical" href="{expected}">' not in text:
                 fail("CANONICAL_URL_MISMATCH")
 
-    # Factual free WebApplication metadata for the two tool URLs.
+    # Factual free WebApplication metadata for the tool URLs.
     # Never introduce fabricated ratings or mark shopping results as reviews.
     if site_url:
         for name, category in (("sim-optimizer.html", "FinanceApplication"),
-                               ("product-selector.html", "ShoppingApplication")):
+                               ("product-selector.html", "ShoppingApplication"),
+                               ("charger-planner.html", "UtilitiesApplication")):
             html_page = (DOCS / name).read_text(encoding="utf-8")
             matches = re.findall(r'<script type="application/ld\+json">(.*?)</script>',
                                  html_page, flags=re.DOTALL)
@@ -166,11 +167,24 @@ def main():
         if marker not in selector_html:
             fail("PRODUCT_SELECTOR_MARKUP_MISSING")
 
+    planner = (DOCS / "charger-planner.html").read_text(encoding="utf-8")
+    for marker in ('id="power-go"', 'id="power-output"', 'id="power-error"',
+                   'id="power-margin"', 'id="power-clear"', 'id="power-example"',
+                   *[f'id="{field}{i}"' for i in range(1, 5) for field in ("need", "port")]):
+        if planner.count(marker) != 1:
+            fail("CHARGER_PLANNER_MARKUP_INVALID")
+    if site_url and f"<loc>{site_url}/charger-planner.html</loc>" not in sitemap_text:
+        fail("CHARGER_PLANNER_SITEMAP_MISSING")
+    for filename in re.findall(r'href="([a-z0-9-]+\.html)"', planner):
+        if DOCS / filename not in rendered_pages:
+            fail("CHARGER_PLANNER_LINK_INVALID")
+
     if ga4_id:
         # Require the exact value-free event name in each real tool page.
         # Form values remain local; these events carry no form parameters.
         for name, event in (("sim-optimizer.html", "sim_tool_used"),
-                            ("product-selector.html", "product_selector_used")):
+                            ("product-selector.html", "product_selector_used"),
+                            ("charger-planner.html", "charger_planner_used")):
             rendered = (DOCS / name).read_text(encoding="utf-8")
             if rendered.count('window.gtag("event", "' + event + '")') != 1:
                 fail("GA4_TOOL_USAGE_EVENT_MISSING_OR_DUPLICATE")

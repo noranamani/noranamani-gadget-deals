@@ -18,7 +18,7 @@ from pathlib import Path
 from cloudflare_preview import SITE
 from cloudflare_receipt import official
 from pipeline_common import PipelineError
-from check_live_tools import FILES, SITE_URL, fetch_public, inspect_page
+from check_live_tools import FILES, SITE_URL, PLANNER, check_advertised_planner, fetch_public, inspect_page
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ("sim-optimizer.html", "product-selector.html")
@@ -35,9 +35,11 @@ def inspect_availability(get, measurement_id: str, *, site_url=SITE_URL) -> dict
     if not re.fullmatch(r"G-[A-Z0-9]{6,16}", measurement_id):
         raise ValueError("GA4_ID_INVALID")
     report = {}
+    responses = {}
     for name in REPORT_FILES:
         try:
             response = get(name)
+            responses[name] = response
             if name == "index.html":
                 if response.status != 200:
                     reason = "HOME_NOT_200"
@@ -54,6 +56,7 @@ def inspect_availability(get, measurement_id: str, *, site_url=SITE_URL) -> dict
             report[name] = reason
         except (OSError, TimeoutError, ValueError, urllib.error.URLError):
             report[name] = "HTTP_UNAVAILABLE"
+    check_advertised_planner(report, responses, get, measurement_id, site_url)
     return report
 
 
@@ -82,10 +85,11 @@ def check_with_retry(get, measurement_id: str, attempts: int = 3,
 
 
 def publish_report(report: dict[str, str]) -> bool:
-    healthy = len(report) == len(REPORT_FILES) and all(
-        report.get(name) == "READY" for name in REPORT_FILES)
+    files = REPORT_FILES + ((PLANNER,) if PLANNER in report else ())
+    healthy = len(report) == len(files) and all(
+        report.get(name) == "READY" for name in files)
     # The output contains only static filenames and internally defined reasons.
-    for name in REPORT_FILES:
+    for name in files:
         print(f"TOOL_HEALTH_CHECK: {name} / {report.get(name, 'MISSING')}")
     print("TOOL_HEALTH_STATUS: " + ("READY" if healthy else "FAILED"))
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
@@ -94,7 +98,7 @@ def publish_report(report: dict[str, str]) -> bool:
                  "Status: " + ("READY" if healthy else "FAILED"),
                  "The historical product snapshot is allowed; a fresh price publication is NOT inferred.",
                  "", "| Public path | Result |", "|---|---|"]
-        lines += [f"| {name} | {report.get(name, 'MISSING')} |" for name in REPORT_FILES]
+        lines += [f"| {name} | {report.get(name, 'MISSING')} |" for name in files]
         with open(summary, "a", encoding="utf-8") as output:
             output.write("\n".join(lines) + "\n")
     return healthy
