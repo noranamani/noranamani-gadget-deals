@@ -1,0 +1,53 @@
+name: Owner requested sidebar CSS only 2026-12-14
+on:
+  push:
+    branches: ['maintenance/menu-only-20261214']
+    paths:
+      - '.github/workflows/menu-only-20261214.yml'
+permissions:
+  contents: read
+concurrency:
+  group: gadget-cloudflare-preview
+  cancel-in-progress: false
+jobs:
+  repair:
+    if: github.event_name == 'push' && github.run_attempt == 1 && github.repository == 'noranamani/noranamani-gadget-deals'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - name: Fetch original verified release and reviewed CSS
+        run: |
+          git fetch origin refs/heads/cloudflare-release:refs/remotes/origin/cloudflare-release
+          git fetch origin cdc027449bb0ade518bc17b2f98bfccd12fea2d6
+          git worktree add --detach "$RUNNER_TEMP/menu-release" refs/remotes/origin/cloudflare-release
+      - name: Apply exactly one reviewed CSS file to existing published tree
+        id: patch
+        env:
+          MENU_RELEASE_CHECKOUT: ${{ runner.temp }}/menu-release
+        run: python -X utf8 scripts/menu_only_20261214.py
+      - name: Verify public repaired stylesheet and every unchanged published file
+        env:
+          MENU_RELEASE_CHECKOUT: ${{ runner.temp }}/menu-release
+          EXPECTED_TIP: ${{ steps.patch.outputs.commit }}
+        shell: bash
+        run: |
+          set -eu
+          # Public read-only verification. No product release marker or daily receipt is regenerated.
+          for attempt in $(seq 1 16); do
+            test "$(git ls-remote origin refs/heads/cloudflare-release | cut -f1)" = "$EXPECTED_TIP"
+            if python -X utf8 scripts/cloudflare_preview.py verify --output "$MENU_RELEASE_CHECKOUT/site"; then
+              test "$(git ls-remote origin refs/heads/cloudflare-release | cut -f1)" = "$EXPECTED_TIP"
+              echo "MENU_ONLY_PUBLIC_BYTES_VERIFIED: $EXPECTED_TIP"
+              exit 0
+            fi
+            sleep 20
+          done
+          exit 1
