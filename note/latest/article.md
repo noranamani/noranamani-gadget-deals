@@ -4,72 +4,72 @@
 
 ## 今週のデータ
 
-- 取得商品: 545件
-- 追跡商品: 740件
-- 特価候補: 145件
-- 集計期間: 2026/11/30〜2026/12/06
+- 取得商品: 550件
+- 追跡商品: 762件
+- 特価候補: 5件
+- 集計期間: 2026/12/07〜2026/12/13
 
 ## 今週の注目商品
 
-### 1. 【SS本番！スーパーSALE最大35%OFF！】UGREEN (45W 2*USB-C+1*USB-A) GaN 2C1A 4C1A USB-C 急速充電器 Type-C PD充電器【三台/五台】タイプc PD/PPS/SCP/QC3.0全対応 MacBook PD対応 iPhone17/16/15/14/13/12 iPad Galaxy Android スマートフォン ノートPC 45w USB-C 充電
+### 1. 在庫一掃セール！ 【在庫一掃！10％OFF】 PD65W USB-C Type-C 急速 充電器 3ポート 法人 B2B ドローン DJI ノートPC 残予算 ゼミ・サークル スクール 備品 Cx2＋USB-Ax1 メーカー 公式 iPhone18 新型iPad Mini MacBook PSE PPS Windows iPad Android
 
 - カテゴリ: USB-C充電器
-- 現在価格: ¥2,132
-- レビュー: ★4.71 / 404件
-- 比較スコア: 73.4
-- 価格履歴: 中央値 ¥3,280 / 現在 ¥2,132 / 35.0%安
+- 現在価格: ¥1,960
+- レビュー: ★4.58 / 60件
+- 比較スコア: 61.5
+- 価格履歴: 中央値 ¥2,180 / 現在 ¥1,960 / 10.1%安
 
 保存済みの価格履歴に対する値下がり候補です。
 
-https://hb.afl.rakuten.co.jp/hgc/g00u0fbo.jhosbd06.g00u0fbo.jhosc910/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fugreen-gear%2F65155%2F&m=http%3A%2F%2Fm.rakuten.co.jp%2Fugreen-gear%2Fi%2F10001405%2F&rafcid=wsc_i_is_fa6b1604-eee5-4513-a32f-4192d777556d
+https://hb.afl.rakuten.co.jp/hgc/g00tw9mo.jhosbbc7.g00tw9mo.jhoscd45/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Ftamadenco%2Fpr-ap148uc2k%2F&m=http%3A%2F%2Fm.rakuten.co.jp%2Ftamadenco%2Fi%2F10001218%2F&rafcid=wsc_i_is_fa6b1604-eee5-4513-a32f-4192d777556d
 
-### 2. 【SS本番！スーパーSALE25%OFF！】UGREEN 充電器 Type-C 65W 3-in-1急速充電器 単ポート最大65W出力 USB-C*2＆USB-A*1 22.5W 3ポート充電保護システム PD3.0 PPS規格対応 折りたたみ式 iPhone18 iPhone17/16/15/14/MacBook/iPad/Galaxy/Android各種USB-C機器対応 PSE
+### 2. microSDカード 32GB 64GB 128GB class10 ドライブレコーダー マイクロSDカード 1年保証付 変換アダプタ付 ドラレコ スイッチ 防犯カメラ U3 書き込み速度3倍 クーポン配布中 (管理S) 送料無料 【SK01966-Q】
 
-- カテゴリ: USB-C充電器
-- 現在価格: ¥2,910
-- レビュー: ★4.73 / 350件
-- 比較スコア: 71.2
-- 価格履歴: 中央値 ¥3,880 / 現在 ¥2,910 / 25.0%安
-
-保存済みの価格履歴に対する値下がり候補です。
-
-https://hb.afl.rakuten.co.jp/hgc/g00u0fbo.jhosbd06.g00u0fbo.jhosc910/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fugreen-gear%2F90495%2F&m=http%3A%2F%2Fm.rakuten.co.jp%2Fugreen-gear%2Fi%2F10001082%2F&rafcid=wsc_i_is_fa6b1604-eee5-4513-a32f-4192d777556d
-
-### 3. 【12/3 からスーパーSALE35%OFF！】UGREEN Nexode Uno 30W PD 充電器 ロボット型 USB-C充電器 【表情で充電状況がわかる】 GaNFast採用 PD/PPS/QC4+規格対応 iPhone17 16 15-8シリーズ、Galaxy S23 Ultra、Google Pixelシリーズ、MacBook Air、iPad Pro かわいい 女性 type-C
-
-- カテゴリ: USB-C充電器
-- 現在価格: ¥2,132
-- レビュー: ★4.66 / 44件
-- 比較スコア: 68.3
-- 価格履歴: 中央値 ¥3,280 / 現在 ¥2,132 / 35.0%安
+- カテゴリ: microSD
+- 現在価格: ¥998
+- レビュー: ★4.27 / 241件
+- 比較スコア: 80.8
+- 価格履歴: 中央値 ¥1,248 / 現在 ¥998 / 20.0%安
 
 保存済みの価格履歴に対する値下がり候補です。
 
-https://hb.afl.rakuten.co.jp/hgc/g00u0fbo.jhosbd06.g00u0fbo.jhosc910/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fugreen-gear%2F25036%2F&m=http%3A%2F%2Fm.rakuten.co.jp%2Fugreen-gear%2Fi%2F10000554%2F&rafcid=wsc_i_is_fa6b1604-eee5-4513-a32f-4192d777556d
+https://hb.afl.rakuten.co.jp/hgc/g00slbfo.jhosbe94.g00slbfo.jhosc666/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fthinkrich%2Fp00231%2F&m=http%3A%2F%2Fm.rakuten.co.jp%2Fthinkrich%2Fi%2F10040559%2F&rafcid=wsc_i_is_fa6b1604-eee5-4513-a32f-4192d777556d
 
-### 4. 【iPhone duo 18適用】・PD充電器 低温保護機能 スピード4倍UP PSE認証 20W iPhone 17 pd 充電器 高速充電 コンパクト 充電器 防火カバー スマホ充電器 充電アダプター Type-C 20W 充電器 USB-C 20W モバイル充電器 PD充電器 iPhone充電器 1点セット 2点セット 携帯
+### 3. シリコンパワー microsd 128GB microSDカード 4K対応 class10 UHS-1 U3 V30 A1 規格 HD マイクロSDカード【Nintendo Switch 対応】MicroSD ドローン 防水 メモリーカード SD 高性能 録画 SDカード 最大速度100MB/s スマホ メモリーカード SP128GBSTXDV3V20SP
 
-- カテゴリ: USB-C充電器
-- 現在価格: ¥1,422
-- レビュー: ★4.55 / 53件
-- 比較スコア: 67.6
-- 価格履歴: 中央値 ¥1,598 / 現在 ¥1,422 / 11.0%安
-
-保存済みの価格履歴に対する値下がり候補です。
-
-https://hb.afl.rakuten.co.jp/hgc/g00ubhfo.jhosb83a.g00ubhfo.jhosc970/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Flilyan%2Fpd-15%2F&m=http%3A%2F%2Fm.rakuten.co.jp%2Flilyan%2Fi%2F10000258%2F&rafcid=wsc_i_is_fa6b1604-eee5-4513-a32f-4192d777556d
-
-### 5. SS期間限定 【急速補給を軽く】 iphone duo iPad充電器 iPhone 18 Pro 小型軽量 Huawei対応 グリップ仕様ケーブル 在宅勤務 Dグリップ仕様 Type-C to Type-C ケーブルセット Type-C出力を日常で活用 家庭用 ブラック PD30W充電器 家庭用 オフィス 出張 旅行 ホテル
-
-- カテゴリ: USB-C充電器
-- 現在価格: ¥1,062
-- レビュー: ★5.00 / 1件
-- 比較スコア: 65.7
-- 価格履歴: 中央値 ¥1,180 / 現在 ¥1,062 / 10.0%安
+- カテゴリ: microSD
+- 現在価格: ¥2,680
+- レビュー: ★4.60 / 330件
+- 比較スコア: 59.1
+- 価格履歴: 中央値 ¥2,980 / 現在 ¥2,680 / 10.1%安
 
 保存済みの価格履歴に対する値下がり候補です。
 
-https://hb.afl.rakuten.co.jp/hgc/g00uvw6o.jhosb3b9.g00uvw6o.jhoscfd8/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fsbyselectlab%2Fk47-b04%2F&m=http%3A%2F%2Fm.rakuten.co.jp%2Fsbyselectlab%2Fi%2F10001679%2F&rafcid=wsc_i_is_fa6b1604-eee5-4513-a32f-4192d777556d
+https://hb.afl.rakuten.co.jp/hgc/g00uieuo.jhosb8c4.g00uieuo.jhosc17e/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fsilicon-power-direct%2Fsp128gbstxdv3v20sp%2F&m=http%3A%2F%2Fm.rakuten.co.jp%2Fsilicon-power-direct%2Fi%2F10000103%2F&rafcid=wsc_i_is_fa6b1604-eee5-4513-a32f-4192d777556d
+
+### 4. 巻き取り式 車 充電器 5台同時 1年間品質保証 カーチャージャー タイプc usb 急速充電 車載充電器 シガーソケット usb‐c 車用充電器 シガレット充電器 pd 携帯充電器 車 便利グッズ スマホ 充電 シガーライター iphone シュガーソケット 車シュガーソケット リール式充電器
+
+- カテゴリ: 車載充電器
+- 現在価格: ¥2,159
+- レビュー: ★4.38 / 16件
+- 比較スコア: 52.5
+- 価格履歴: 中央値 ¥2,399 / 現在 ¥2,159 / 10.0%安
+
+保存済みの価格履歴に対する値下がり候補です。
+
+https://hb.afl.rakuten.co.jp/hgc/g00u1dvo.jhosb189.g00u1dvo.jhoscc30/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fsmarkey%2Fcar-c-5-1%2F&m=http%3A%2F%2Fm.rakuten.co.jp%2Fsmarkey%2Fi%2F10000485%2F&rafcid=wsc_i_is_fa6b1604-eee5-4513-a32f-4192d777556d
+
+### 5. 【両端USB革新デザイン】DRIVIM ワイヤレス CarPlay + ワイヤレス Android Auto 2in1 Miniフイャレスアダプター iPhone & Android 両方スマホ対応 有線CarPlay & Android Auto搭載車専用 高速で安定 WIFI6.0 Bluetooth5.4
+
+- カテゴリ: CarPlay・Android Auto
+- 現在価格: ¥2,199
+- レビュー: ★4.50 / 4件
+- 比較スコア: 75.1
+- 価格履歴: 中央値 ¥2,999 / 現在 ¥2,199 / 26.7%安
+
+保存済みの価格履歴に対する値下がり候補です。
+
+https://hb.afl.rakuten.co.jp/hgc/g00u6hyo.jhosb840.g00u6hyo.jhoscf1b/?pc=https%3A%2F%2Fitem.rakuten.co.jp%2Fjandkshop%2Fmini-se-jk%2F&m=http%3A%2F%2Fm.rakuten.co.jp%2Fjandkshop%2Fi%2F10000248%2F&rafcid=wsc_i_is_fa6b1604-eee5-4513-a32f-4192d777556d
 
 ## 今週のチェックポイント
 
