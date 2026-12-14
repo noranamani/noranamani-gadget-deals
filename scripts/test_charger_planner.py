@@ -32,7 +32,8 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(payload["applicationCategory"], "UtilitiesApplication")
         self.assertEqual(payload["url"], site["site_url"] + "/" + planner.FILENAME)
         self.assertEqual(payload["offers"]["price"], 0)
-        self.assertEqual(page.count("<h1>"), 1)
+        self.assertEqual(page.count("<h1"), 1)
+        self.assertIn('<h1 id="page-heading" tabindex="-1">', page)
         self.assertEqual(page.count('inputmode="decimal"'), 8)
         self.assertIn('aria-live="polite"', page)
         for cat in ("usb-charger", "usb-c-cable", "mobile-router"):

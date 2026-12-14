@@ -6,6 +6,15 @@ class RelatedSitesTests(unittest.TestCase):
     SITE = {"site_name": "fixture", "site_url": "https://example.invalid",
             "note_url": "https://note.com/example"}
     URLS = ("https://harima-yorimichi.pages.dev/", "https://harima-gacha-navi.pages.dev/")
+    def test_skip_link_has_one_focusable_destination_after_navigation(self):
+        result = layout(self.SITE, "テスト", '<section class="hero"><h1>見出し</h1></section>')
+        self.assertEqual(result.count('href="#page-heading"'), 1)
+        self.assertLess(result.index('href="#page-heading"'), result.index("<header>"))
+        self.assertEqual(result.count('id="page-heading"'), 1)
+        self.assertIn('<main class="main-content"><section class="hero"><h1 id="page-heading" tabindex="-1">', result)
+        for invalid in ("<p>なし</p>", "<h1>二</h1><h1>個</h1>"):
+            self.assertNotIn('href="#page-heading"', layout(self.SITE, "test", invalid))
+
     def test_home_contains_one_clear_link_to_each_sister_site(self):
         html = layout(self.SITE, "ガジェット価格比較", "<h1>fixture</h1>",
                       active_page="home", canonical_file="index.html")

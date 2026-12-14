@@ -343,6 +343,12 @@ def layout(site: dict, title: str, body: str, description: str = "",
     power_nav = (f'<a{power_attr} href="charger-planner.html">充電器の出力計算</a>'
                  if site.get("_planner_built") else "")
     css_tag = f"<style>{page_css}</style>" if page_css else ""
+    # Keep the reviewed <main> and campaign insertion point intact. Jump past
+    # both navigation blocks to the visible heading with native focus.
+    skip = ""
+    if body.count("<h1>") == 1 and 'id="page-heading"' not in body:
+        skip = '<a class="skip-link" href="#page-heading">本文へ移動</a>'
+        body = body.replace("<h1>", '<h1 id="page-heading" tabindex="-1">', 1)
     sidebar = f'''<aside class="side-nav" aria-label="カテゴリナビゲーション">
       <div class="side-nav-title">カテゴリ</div>
       <a{home_class} href="index.html">ホーム</a>
@@ -365,7 +371,7 @@ def layout(site: dict, title: str, body: str, description: str = "",
 {css_tag}
 {analytics_tag}
 {tool_jsonld}
-</head><body>
+</head><body>{skip}
 <header><div class="wrap header-inner"><a class="brand" href="index.html">{site_name}</a><nav><a href="comparisons.html">条件別比較</a><a href="price-drops.html">値下がりランキング</a><a href="deals.html">今日の特価候補</a><a href="methodology.html">比較方法</a><a href="sim-optimizer.html">通信費診断</a><a href="{esc(site.get('note_url'))}" target="_blank" rel="noopener">実体験note</a></nav></div></header>
 <div class="site-shell">{sidebar}<main class="main-content">{body}</main></div>
 <footer><div class="wrap"><p>このサイトには楽天アフィリエイトのリンクが含まれます。価格・在庫等は取得時点の情報です。購入前に販売ページをご確認ください。</p><p><a href="privacy.html">運営・プライバシー</a> ・ Supported by Rakuten Developers</p></div></footer>
