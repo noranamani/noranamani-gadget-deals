@@ -6,6 +6,7 @@ branch contains only reviewed static output, not the working repository.
 from __future__ import annotations
 
 import argparse
+import html as html_lib
 import json
 import re
 import shutil
@@ -85,6 +86,34 @@ def canonical_url(name):
     return SITE + "/" + ("" if name == "index.html" else name[:-5])
 
 
+def navigation_metadata(name, markup):
+    """Describe only the visible site name and the two supported navigation patterns."""
+    brand = re.findall(r'<a class="brand" href="index\.html">([^<>]+)</a>', markup)
+    if len(brand) != 1 or not (label := html_lib.unescape(brand[0]).strip()):
+        return ""
+    tags = f'<meta property="og:site_name" content="{html_lib.escape(label)}">'
+    if name == "index.html":
+        data = {"@context": "https://schema.org", "@type": "WebSite",
+                "name": label, "url": canonical_url(name)}
+    else:
+        crumbs = re.findall(
+            r'<nav class="breadcrumb" aria-label="パンくず"><a href="index\.html">ホーム</a><span>›</span>'
+            r'(<a href="comparisons\.html">条件別比較</a><span>›</span>)?<span>([^<>]+)</span></nav>',
+            markup)
+        if len(crumbs) != 1 or not (current := html_lib.unescape(crumbs[0][1]).strip()):
+            return tags
+        path = [("ホーム", "index.html")]
+        if crumbs[0][0]:
+            path.append(("条件別比較", "comparisons.html"))
+        path.append((current, name))
+        data = {"@context": "https://schema.org", "@type": "BreadcrumbList",
+                "itemListElement": [{"@type": "ListItem", "position": i,
+                                     "name": title, "item": canonical_url(route)}
+                                    for i, (title, route) in enumerate(path, 1)]}
+    payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+    return tags + '<script type="application/ld+json">' + payload + '</script>'
+
+
 def apply_production_seo(output, names):
     """Change only the isolated copy, never site config, products or the bundle."""
     for name in sorted(n for n in names if n.endswith(".html")):
@@ -96,6 +125,7 @@ def apply_production_seo(output, names):
             raise PipelineError("CF_LEGACY_CANONICAL_MISMATCH")
         # Exact page URL used by canonical, Open Graph, and WebApplication JSON-LD.
         html = html.replace(old + '"', new + '"').replace(old + '#webapp"', new + '#webapp"')
+        html = html.replace("</head>", navigation_metadata(name, html) + "</head>", 1)
         page.write_text(html, encoding="utf-8")
     sitemap = output / "sitemap.xml"
     tree = ET.parse(sitemap)

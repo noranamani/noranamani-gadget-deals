@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -148,6 +149,48 @@ class CloudflarePreviewTests(unittest.TestCase):
         with self.assertRaisesRegex(PipelineError, "CF_UNEXPECTED_PUBLIC_FILE"):
             self.prepare()
         self.assertFalse(self.output.exists())
+
+
+class ProductionNavigationTests(unittest.TestCase):
+    brand = '<a class="brand" href="index.html">noranamani GADGET DEALS</a>'
+    start = '<nav class="breadcrumb" aria-label="パンくず"><a href="index.html">ホーム</a><span>›</span>'
+    parent = '<a href="comparisons.html">条件別比較</a><span>›</span>'
+
+    def read(self, name, body):
+        metadata = cf.navigation_metadata(name, self.brand + body)
+        self.assertIn('property="og:site_name" content="noranamani GADGET DEALS"', metadata)
+        self.assertEqual(metadata.count("</script>"), 1)
+        obj = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', metadata)[1])
+        self.assertEqual(obj["@context"], "https://schema.org")
+        self.assertNotIn(cf.LEGACY, metadata)
+        self.assertNotIn("aggregateRating", metadata)
+        return obj
+
+    def test_site_name_is_the_visible_brand_only_on_the_production_homepage(self):
+        self.assertEqual(self.read("index.html", ""), {"@context": "https://schema.org",
+            "@type": "WebSite", "name": "noranamani GADGET DEALS", "url": cf.SITE + "/"})
+        self.assertNotIn("WebSite", cf.navigation_metadata("privacy.html", self.brand))
+        self.assertEqual(cf.navigation_metadata("index.html", "<h1>other</h1>"), "")
+
+    def test_comparison_and_short_trails_match_visible_navigation_and_clean_routes(self):
+        for filename, middle, expected in [
+                ("comparison-usb-charger-65w.html", self.parent, ["", "comparisons", "comparison-usb-charger-65w"]),
+                ("category-usb-charger.html", "", ["", "category-usb-charger"])]:
+            with self.subTest(filename=filename):
+                data = self.read(filename, self.start + middle + "<span>携帯 &amp; PC</span></nav>")
+                self.assertEqual(data["@type"], "BreadcrumbList")
+                items = data["itemListElement"]
+                self.assertEqual([i["position"] for i in items], list(range(1, len(expected) + 1)))
+                self.assertEqual([i["item"] for i in items], [cf.SITE + "/" + p for p in expected])
+                self.assertEqual(items[-1]["name"], "携帯 & PC")
+                self.assertTrue(all(i["@type"] == "ListItem" for i in items))
+
+    def test_missing_or_unrecognized_navigation_cannot_create_extra_claims(self):
+        for nav in ["", self.start + self.parent.replace("comparisons.html", "https://other.invalid/") +
+                    "<span>Name</span></nav>", self.start + "<span></span></nav>"]:
+            self.assertNotIn("BreadcrumbList", cf.navigation_metadata("deals.html", self.brand + nav))
+        data = self.read("deals.html", self.start + "<span>&lt;/script&gt;</span></nav>")
+        self.assertEqual(data["itemListElement"][-1]["name"], "</script>")
 
 
 if __name__ == "__main__":
