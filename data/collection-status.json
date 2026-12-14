@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "collectedAt": "2026-12-13T21:10:05.592770Z",
-  "sourceCommit": "cd85c63a1a9c32f77bca7d9d1c4ebac5348d011f",
-  "productsSha256": "671bd7e6e5067e28eb018262a6f7112772ef05714db26cca6a93cd96e8fee4bc",
-  "historySha256": "25e03070fdb76be488448c00d873f1b40ba4459639785eafe2e9e5ab16f80e54",
+  "collectedAt": "2026-12-14T21:10:06.165975Z",
+  "sourceCommit": "ebf1ead63ea6d7cc54c154b858dd1fb0855dea3e",
+  "productsSha256": "38b7b243b929756cfd411c9f863657b19773b0d8f93cd702611d7e10346d60df",
+  "historySha256": "f0bb81a4106c6c24ed881004fa0af48e8b813be2b40ce9d5b854b8415bc0cc75",
   "queriesSha256": "c720bb92c76e417a692996d89cb52faaca5bf982d9c4f9996a97890faa98917a",
   "siteConfigSha256": "7b6456fc1ca5d95042d3415faf6b7511452614ac86b4945832e59401819a0698",
   "affiliateVerified": true,
@@ -31,12 +31,12 @@
     },
     {
       "id": "car-phone-holder",
-      "fetchedUnique": 59,
+      "fetchedUnique": 60,
       "displayed": 18
     },
     {
       "id": "carplay-android-auto",
-      "fetchedUnique": 52,
+      "fetchedUnique": 54,
       "displayed": 18
     },
     {
@@ -51,25 +51,25 @@
     },
     {
       "id": "power-bank",
-      "fetchedUnique": 49,
+      "fetchedUnique": 50,
       "displayed": 18
     },
     {
       "id": "usb-c-cable",
-      "fetchedUnique": 43,
+      "fetchedUnique": 44,
       "displayed": 18
     },
     {
       "id": "usb-c-hub",
-      "fetchedUnique": 55,
+      "fetchedUnique": 56,
       "displayed": 18
     }
   ],
   "historyPreservation": {
-    "previousKeys": 762,
-    "previousRecords": 25444,
-    "currentKeys": 764,
-    "currentRecords": 25994
+    "previousKeys": 764,
+    "previousRecords": 25994,
+    "currentKeys": 767,
+    "currentRecords": 26550
   },
   "affiliateVerificationMode": "maintenance_continuity_20261124",
   "affiliateOriginalProofExpiresAt": "2026-11-20T05:37:21.374999+00:00",
