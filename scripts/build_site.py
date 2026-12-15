@@ -343,6 +343,9 @@ def layout(site: dict, title: str, body: str, description: str = "",
     power_attr = ' class="active" aria-current="page"' if active_page == "charger-planner" else ""
     power_nav = (f'<a{power_attr} href="charger-planner.html">充電器の出力計算</a>'
                  if site.get("_planner_built") else "")
+    audio_attr = ' class="active" aria-current="page"' if active_page == "windows-audio-guide" else ""
+    audio_nav = (f'<a{audio_attr} href="windows-audio-guide.html">Windows音声同時出力</a>'
+                 if site.get("_audio_guide_built") else "")
     css_tag = f"<style>{page_css}</style>" if page_css else ""
     # Keep the reviewed <main> and campaign insertion point intact. Jump past
     # both navigation blocks to the visible heading with native focus.
@@ -360,6 +363,7 @@ def layout(site: dict, title: str, body: str, description: str = "",
       <a{sim_class} href="sim-optimizer.html">通信費診断</a>
       <a{selector_class} href="product-selector.html">ガジェット選定</a>
       {power_nav}
+      {audio_nav}
     </aside>'''
     markup = f'''<!doctype html>
 <html lang="ja"><head>
@@ -434,7 +438,7 @@ def home_quick_tools() -> str:
 
 def main() -> None:
     site = load(CONFIG / "site.json", {})
-    site = {**site, "_planner_built": True}
+    site = {**site, "_planner_built": True, "_audio_guide_built": True}
     products = load(DATA / "products.json", {"categories": [], "deals": [], "stats": {}})
     site["_price_data_updated_at"] = products.get("updatedAt")
     editorial = load(DATA / "editorial.json", {})
@@ -772,6 +776,11 @@ def main() -> None:
                page_css=SELECTOR_STYLE),
         encoding="utf-8")
 
+    audio_body = '<section class="hero compact"><h1>Windows 11で有線とBluetoothに同時出力する方法</h1></section><section class="prose"><p>Voicemeeter Standardを使い、PCの再生音を有線とBluetoothの両方に送る方法です。</p><h2>準備と設定</h2><ol><li>両方の機器をWindowsで単独再生できることを確認します。</li><li><a href="https://voicemeeter.com/" rel="noopener">公式サイト</a>から入手し、ライセンスと導入手順を確認します。</li><li>Hardware OutのA1に有線、A2にBluetoothを選択します。</li><li>Windowsのサウンド出力をVoicemeeterの仮想入力に設定し、仮想入力のAバスを有効にします。</li><li>低い音量で再生し、両方から音が出るか確認します。</li></ol><h2>音切れ・再接続の対処</h2><p>実機ではAuto Restart Audio Engineを無効にすると有線の音切れが解消しました。Bluetoothの再接続後はRestart Audio Engineで復旧できました。環境によって異なるため、一つずつ確認し、改善しなければ元に戻してください。</p><h2>注意点と戻し方</h2><p>有線とBluetoothの遅延は異なり、完全同期は保証できません。音が出ない場合はWindowsとアプリの出力を元の機器に戻します。設定名はバージョンにより異なります。</p><p><a href="https://voicemeeter.com/" rel="noopener">Voicemeeter公式情報</a>で最新版の手順を確認してください。</p></section>'
+    (DOCS / "windows-audio-guide.html").write_text(layout(site, "Windows 11の音声同時出力", audio_body,
+        "Windows 11で有線とBluetoothへ同時に音を出す設定と、音切れ・再接続時の対処を紹介します。",
+        active_page="windows-audio-guide", canonical_file="windows-audio-guide.html"), encoding="utf-8")
+
     (DOCS / "feed.json").write_text(json.dumps({"updatedAt": products.get("updatedAt"), "deals": deals[:20], "priceDrops": price_drop_items[:20]}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     site_url = str(site.get("site_url") or "").rstrip("/")
     robots = "User-agent: *\nAllow: /\n"
@@ -780,7 +789,7 @@ def main() -> None:
     (DOCS / "robots.txt").write_text(robots, encoding="utf-8")
 
     if site_url:
-        pages = ["index.html", "categories.html", "comparisons.html", "price-drops.html", "deals.html", "methodology.html", "privacy.html", "sim-optimizer.html", "product-selector.html", charger_planner.FILENAME]
+        pages = ["index.html", "categories.html", "comparisons.html", "price-drops.html", "deals.html", "methodology.html", "privacy.html", "sim-optimizer.html", "product-selector.html", charger_planner.FILENAME, "windows-audio-guide.html"]
         pages += [category_filename(str(cat.get("id") or "")) for cat in products.get("categories", [])]
         pages += [comparison_filename(str(row["spec"].get("id") or "")) for row in comparison_pages]
         urls = "".join(f"<url><loc>{esc(site_url + '/' + p)}</loc></url>" for p in pages)
