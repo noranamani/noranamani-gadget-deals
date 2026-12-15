@@ -13,6 +13,13 @@ from test_live_tools import ID, snapshots
 
 
 class PlannerTests(unittest.TestCase):
+    def test_budget_shortcut_requires_comparable_chargers(self):
+        for available in (False, True):
+            page = planner.planner_page({"usb-charger"}, set(), charger_offers=available)
+            self.assertEqual('href="product-selector.html#from-planner"' in page, available)
+            self.assertEqual('href="product-selector.html"' in page, not available)
+            self.assertNotIn("product-selector.html?", page)
+
     def test_home_shortcuts_are_local_and_legacy_layout_remains_independent(self):
         html = build_site.home_quick_tools()
         self.assertEqual(re.findall(r'href="([^"]+)"', html), [

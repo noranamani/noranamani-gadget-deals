@@ -7,7 +7,7 @@ import shutil
 import struct
 import zipfile
 import zlib
-from datetime import datetime, timezone, timedelta
+from datetime import date, datetime, timezone, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -15,7 +15,7 @@ DATA = ROOT / "data"
 NOTE = ROOT / "note"
 LATEST = NOTE / "latest"
 ARCHIVE = NOTE / "archive"
-from build_note_manifest import site_url_for_week
+from build_note_manifest import parse_week, site_url_for_week
 
 
 def load(path: Path, default):
@@ -214,10 +214,14 @@ def build_article(editorial: dict, products: dict) -> str:
     if closing:
         lines += ["## まとめ", "", closing, ""]
 
+    # Keep archived Sunday editions reproducible, including their exact text.
+    label = str(editorial.get("weekLabel") or "")
     lines += [
-        "比較サイトはこちらです。",
+        ("比較サイトの「予算で絞り込む」から、予算の上限とレビュー件数を指定できます。"
+         "購入前に、候補ごとの送料とクーポンの条件も見比べてください。"
+         if parse_week(label)[1] >= date(2026, 12, 20) else "比較サイトはこちらです。"),
         "",
-        site_url_for_week(str(editorial.get("weekLabel") or "")),
+        site_url_for_week(label),
         "",
         "※この記事には楽天アフィリエイトのリンクが含まれます。価格・在庫・ポイント等は取得時点の情報です。購入前に販売ページをご確認ください。",
         "",

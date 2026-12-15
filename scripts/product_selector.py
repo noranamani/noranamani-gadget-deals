@@ -79,6 +79,12 @@ SELECTOR_JS = r"""
         price:Number(product.dataset.price),reviews:Number(product.dataset.reviews),
         score:Number(product.dataset.score),drop:Number(product.dataset.drop)};
     });
+    // Only a fixed internal shortcut. Never read or transfer the user's
+    // wattages, budget or review count, or count page load as tool usage.
+    if (window.location && window.location.hash==="#from-planner" &&
+        items.some(function (row){return row.category==="usb-charger";})) {
+      get("selector-category").value="usb-charger";
+    }
     function update() {
       var raw=get("selector-price").value.trim();
       var filters={category:get("selector-category").value,

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Independently monitor both public free tools, even if price publication stops.
+"""Independently monitor the public free tools, even if price publication stops.
 
 This does NOT assert that today's prices were published. It only checks public
 HTTPS tool availability and safe, observable page integration. It is read-only,
@@ -57,6 +57,10 @@ def inspect_availability(get, measurement_id: str, *, site_url=SITE_URL) -> dict
         except (OSError, TimeoutError, ValueError, urllib.error.URLError):
             report[name] = "HTTP_UNAVAILABLE"
     check_advertised_planner(report, responses, get, measurement_id, site_url)
+    # Cloudflare has shipped the planner. A rollback losing both discovery
+    # links must no longer pass as the historic two-tool release.
+    if site_url == SITE and PLANNER not in report:
+        report[PLANNER] = "PLANNER_DISCOVERY_MISSING"
     return report
 
 

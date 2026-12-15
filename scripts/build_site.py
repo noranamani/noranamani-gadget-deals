@@ -372,7 +372,7 @@ def layout(site: dict, title: str, body: str, description: str = "",
 {css_tag}
 {analytics_tag}
 {tool_jsonld}
-</head><body>{skip}
+</head><body{' id="from-planner"' if canonical_file == "product-selector.html" else ""}>{skip}
 <header><div class="wrap header-inner"><a class="brand" href="index.html">{site_name}</a><nav><a href="comparisons.html">条件別比較</a><a href="price-drops.html">値下がりランキング</a><a href="deals.html">今日の特価候補</a><a href="methodology.html">比較方法</a><a href="sim-optimizer.html">通信費診断</a><a href="{esc(site.get('note_url'))}" target="_blank" rel="noopener">実体験note</a></nav></div></header>
 <div class="site-shell">{sidebar}<main class="main-content">{body}</main></div>
 <footer><div class="wrap"><p>このサイトには楽天アフィリエイトのリンクが含まれます。価格・在庫等は取得時点の情報です。購入前に販売ページをご確認ください。</p><p><a href="privacy.html">運営・プライバシー</a> ・ Supported by Rakuten Developers</p></div></footer>
@@ -750,11 +750,13 @@ def main() -> None:
         "ガジェット比較サイトの運営方針、楽天アフィリエイトの利用、アクセス解析と無料ツールの入力情報の扱いについてご案内します。",
         canonical_file="privacy.html"), encoding="utf-8")
 
+    selector = selector_page(products, display_clock, product_card)
     (DOCS / charger_planner.FILENAME).write_text(
         layout(site, charger_planner.TITLE,
                charger_planner.planner_page(
                    {cat["id"] for cat in products.get("categories", [])},
-                   {row["spec"]["id"] for row in comparison_pages}),
+                   {row["spec"]["id"] for row in comparison_pages},
+                   charger_offers='<option value="usb-charger">' in selector),
                charger_planner.DESCRIPTION, active_page="charger-planner",
                canonical_file=charger_planner.FILENAME, page_css=charger_planner.STYLE),
         encoding="utf-8")
@@ -766,7 +768,7 @@ def main() -> None:
 
     (DOCS / "product-selector.html").write_text(
         layout(site, "ガジェット選定・価格比較ツール",
-               selector_page(products, display_clock, product_card),
+               selector,
                "楽天API取得商品のうち価格と仕様選択に不確かな点が少ない候補を、予算・レビュー件数・比較スコアで絞り込む無料ツール。",
                active_page="product-selector", canonical_file="product-selector.html",
                page_css=SELECTOR_STYLE),

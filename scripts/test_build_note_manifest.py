@@ -47,6 +47,14 @@ class ManifestTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"timezone"):
             build_manifest(self.root)
 
+    def test_selector_hint_only_in_future_editions_without_adding_links(self):
+        for week, hint in (("2026/12/07〜2026/12/13", "比較サイトはこちらです。"),
+                           ("2026/12/14〜2026/12/20", "「予算で絞り込む」")):
+            meta = dict(self.meta, weekLabel=week, featured=[], points=[])
+            article = build_article(meta, {"categories": [], "stats": {}})
+            self.assertIn(hint, article)
+            self.assertEqual(article.splitlines().count(SITE_URL), 1)
+
     def test_cutover_preserves_previous_week_and_new_article_matches_manifest(self):
         self.assertEqual(site_url_for_week("2026/11/23〜2026/11/29"), LEGACY_SITE_URL)
         self.assertEqual(site_url_for_week("2026/11/30〜2026/12/06"), SITE_URL)

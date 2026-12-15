@@ -140,7 +140,7 @@ get('power-clear').addEventListener('click',()=>fill([]));
 """
 
 
-def planner_page(categories: set[str], comparisons: set[str]) -> str:
+def planner_page(categories: set[str], comparisons: set[str], *, charger_offers=False) -> str:
     rows = "".join(
         f'<div class="power-row" role="group" aria-label="{n}台目"><strong>{n}台目</strong>'
         f'<label for="need{n}">必要なW数<input id="need{n}" aria-label="{n}台目の必要出力（W）" '
@@ -156,7 +156,10 @@ def planner_page(categories: set[str], comparisons: set[str]) -> str:
     )
     if "usb-charger" in categories:
         choices += '<a class="power-link" href="category-usb-charger.html">USB-C充電器の一覧で比較する →</a>'
-    choices += '<a class="power-link" href="product-selector.html">予算とレビュー件数で絞る →</a>'
+    if charger_offers and "usb-charger" in categories:
+        choices += '<a class="power-link" href="product-selector.html#from-planner">USB-C充電器を予算とレビュー件数で絞る →</a>'
+    else:
+        choices += '<a class="power-link" href="product-selector.html">全カテゴリから予算とレビュー件数で絞る →</a>'
     return f"""
 <article class="power">
  <p class="eyebrow">無料ツール　／　充電器選び</p>

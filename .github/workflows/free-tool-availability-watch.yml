@@ -6,6 +6,8 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/free-tool-availability-watch.yml'
+      - 'scripts/watch_free_tools.py'
+      - 'scripts/test_watch_free_tools.py'
       - 'scripts/watch_product_release.py'
       - 'scripts/test_watch_product_release.py'
   workflow_dispatch:
@@ -57,7 +59,7 @@ jobs:
           - The products feed and affiliate proof were NOT modified. This is NOT a fresh-price release test.
           - Keep product timestamps unchanged; inspect the current official destination before recovery.
           
-          Resolve the official Cloudflare deployment or tool failure, then confirm both public tools and the sitemap work."
+          Resolve the official Cloudflare deployment or tool failure, then confirm all three public tools and the sitemap work."
           fi
       - name: Keep the monitoring run red when the public tools are unavailable
         if: steps.probe.outcome == 'failure'
@@ -90,6 +92,11 @@ jobs:
         run: |
           set -euo pipefail
           title='[gadget-product-health] 日次商品データの実公開に異常'
+          # No opening or resolving today's incident based on yesterday's snapshot.
+          if [ "$RESULT" = PRE_COLLECTION_PREVIOUS_RELEASE_VERIFIED ]; then
+            echo "Previous day only. No change to product incidents."
+            exit 0
+          fi
           existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 200 --json title,number --jq '[.[] | select(.title == "[gadget-product-health] 日次商品データの実公開に異常") | .number] | first // empty')"
           if [ "$RESULT" = CURRENT_SOURCE_OBSERVED ]; then
             if [ -n "$existing" ]; then gh issue close "$existing" --repo "$GITHUB_REPOSITORY" --reason completed; fi
