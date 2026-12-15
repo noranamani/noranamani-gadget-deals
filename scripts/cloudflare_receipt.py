@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 import cloudflare_preview as cf
-from check_live_tools import FILES, SOURCE_FILES, Response, inspect_current_snapshot, inspect_site, public_url
+from check_live_tools import Response, inspect_current_snapshot, inspect_site, public_url
 from git_pipeline import GitRepository, valid_sha
 from pipeline_common import JST, PipelineError, digest, load_json, parse_json, timestamp, write_json
 from publication_gate import NoRedirect
@@ -75,6 +75,11 @@ def live_fetcher():
 
 
 def validate_release(root, bundle, checkout, base, repo):
+    names = cf.paths_in(bundle / "docs") | {"release-status.json", "_headers"}
+    return validate_tree(root, names, checkout, base, repo)
+
+
+def validate_tree(root, names, checkout, base, repo):
     site = checkout / "site"
     status = load_json(site / "release-status.json")
     collected = load_json(root / "data/collection-status.json")
@@ -84,7 +89,6 @@ def validate_release(root, bundle, checkout, base, repo):
         raise PipelineError("CF_GENERATION_UNCONFIRMED")
     require_same_site(repo, status["sourceCommit"], base)
     receipt = load_json(checkout / PROVENANCE)
-    names = cf.paths_in(bundle / "docs") | {"release-status.json", "_headers"}
     if (not isinstance(receipt, dict) or set(receipt) != {"schemaVersion", "runId", "files"}
             or type(receipt["schemaVersion"]) is not int or receipt["schemaVersion"] != 1
             or type(receipt["runId"]) is not int or receipt["runId"] <= 0
@@ -106,23 +110,55 @@ def verify_live(root, bundle, checkout, base, repo, fetch, clock):
         require_same_site(repo, base, repo.fetch_main())
     current()
     validate_release(root, bundle, checkout, base, repo)
-    site = checkout / "site"
+    inspect_release(root, checkout / "site", fetch)
+    current()
+
+
+def inspect_release(root, site, fetch):
     collected = load_json(root / "data/collection-status.json")
     observed = {}
     def payload(name):
         raw, robots, mime = fetch(name)
-        if name in FILES + SOURCE_FILES:
-            observed[name] = Response(200, mime, raw.decode("utf-8"))
+        # Cache the actual HTTP bytes of the verified tree. Discovery can request
+        # additional pages. Never refetch or substitute local bytes on a miss.
+        observed[name] = (mime, raw)
         return raw, robots
-    cf.verify_public(site, payload)
+
+    def response(name):
+        if name not in observed:
+            raise PipelineError("CF_SITE_RESPONSE_MISSING")
+        mime, raw = observed[name]
+        return Response(200, mime, raw.decode("utf-8"))
+
+    count = cf.verify_public(site, payload)
     analytics = load_json(root / "config/analytics.json")
-    checks = inspect_site(observed.__getitem__, analytics["ga4_measurement_id"], site_url=cf.SITE)
-    checks.update(inspect_current_snapshot(observed.__getitem__, collected["collectedAt"], site_url=cf.SITE))
+    checks = inspect_site(response, analytics["ga4_measurement_id"], site_url=cf.SITE)
+    checks.update(inspect_current_snapshot(response, collected["collectedAt"], site_url=cf.SITE))
     if any(value != "READY" for value in checks.values()):
         raise PipelineError("CF_SITE_CHECK_FAILED")
     if payload("release-status.json")[0] != (site / "release-status.json").read_bytes():
         raise PipelineError("CF_GENERATION_UNCONFIRMED")
-    current()
+    return count
+
+
+def audit_existing(root, checkout, repo, fetch):
+    """Read-only post-publication evidence. Never a fresh publication receipt."""
+    site = checkout / "site"
+    source = load_json(site / "release-status.json").get("sourceCommit")
+    if not valid_sha(source) or repo.run("merge-base", source, "HEAD").decode().strip() != source:
+        raise PipelineError("CF_SOURCE_MISMATCH")
+    data = load_json(root / "data/collection-status.json")
+    if (digest(root / "data/products.json") != data["productsSha256"]
+            or repo.run("diff", "--name-only", source, "HEAD", "--", "data/products.json",
+                        "data/collection-status.json", "data/editorial.json", "config/analytics.json")):
+        raise PipelineError("CF_SOURCE_MISMATCH")
+    # Validate the shipped file set and its original writer's hashes in lieu
+    # of creating a new publication bundle. Retain the original source SHA.
+    fingerprint = validate_tree(root, cf.paths_in(site), checkout, source, repo)
+    count = inspect_release(root, site, fetch)
+    if fingerprint != digest(checkout / PROVENANCE):
+        raise PipelineError("CF_RELEASE_PROVENANCE_INVALID")
+    print(f"CF_AUDIT_ONLY count={count} source={source} digest={fingerprint}")
 
 
 def verified_run(api, now, fingerprint, writer):
@@ -202,7 +238,7 @@ def observe(root, bundle, destination, base, repo, api, clock, pause):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=["target", "provenance", "verify", "fingerprint"])
+    parser.add_argument("command", choices=["target", "provenance", "verify", "fingerprint", "audit-existing"])
     parser.add_argument("--directory", type=Path)
     parser.add_argument("--source")
     parser.add_argument("--output", type=Path)
@@ -212,6 +248,11 @@ def main():
         print("cloudflare" if official(Path.cwd()) else "github")
     elif args.command == "fingerprint":
         print(digest(args.directory / PROVENANCE))
+    elif args.command == "audit-existing":
+        root = Path.cwd()
+        if not official(root):
+            raise PipelineError("CF_PRODUCTION_DISABLED")
+        audit_existing(root, args.directory, GitRepository(root), live_fetcher())
     elif args.command == "verify":
         root = Path.cwd()
         if not official(root):

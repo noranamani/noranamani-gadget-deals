@@ -86,8 +86,11 @@ jobs:
         if: steps.release.outputs.sealed != ''
         run: echo 'The validated production bundle was committed and pushed by this run.'
       - name: Verify Cloudflare public output and noindex
-        if: github.event_name == 'push' || inputs.verify_only == true || (steps.config.outputs.target == 'github' && steps.config.outputs.state == 'enabled' && vars.WINDOWS_PIPELINE_ENABLED == 'true')
+        if: github.event_name == 'push' || (inputs.verify_only == true && steps.config.outputs.target != 'cloudflare') || (steps.config.outputs.target == 'github' && steps.config.outputs.state == 'enabled' && vars.WINDOWS_PIPELINE_ENABLED == 'true')
         run: python -X utf8 scripts/cloudflare_preview.py verify --output "$RUNNER_TEMP/cf-release/site"
+      - name: Audit existing production files without a publication receipt
+        if: inputs.verify_only == true && steps.config.outputs.target == 'cloudflare'
+        run: python -X utf8 scripts/cloudflare_receipt.py audit-existing --directory "$RUNNER_TEMP/cf-release"
       - id: fingerprint
         if: steps.config.outputs.target == 'cloudflare' && steps.release.outcome == 'success'
         shell: bash
