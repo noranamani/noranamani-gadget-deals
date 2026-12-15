@@ -21,7 +21,30 @@
       <a href="sim-optimizer.html">通信費診断</a>
       <a href="product-selector.html">ガジェット選定</a>
       <a href="charger-planner.html">充電器の出力計算</a>
-    </aside><main class="main-content"><section class="hero"><p class="eyebrow">毎日自動更新</p><h1 id="page-heading" tabindex="-1">ガジェットの価格比較と価格履歴</h1><p>掲載商品の価格・レビュー件数・送料条件を比較できます。値下がり候補は保存済みの価格履歴に対する判定で、市場全体の最安値を示すものではありません。</p><div class="stats"><span>取得商品 556</span><span>追跡商品 767</span><span>特価候補 5</span></div><nav class="home-tools" aria-label="やりたいことから選ぶ"><a href="product-selector.html">予算で絞り込む</a><a href="charger-planner.html">充電器のW数を計算</a><a href="price-drops.html">値下がりを見る</a><a href="sim-optimizer.html">通信費を比べる</a></nav></section><!-- cf-rakuten-campaign-start --><section id="rakuten-campaign-slot" hidden aria-label="楽天市場の広告" style="margin:0 0 28px;text-align:center;"><p style="margin:0 0 6px;color:var(--muted);font-size:.8rem;">広告・PR｜楽天市場のキャンペーン</p><div id="rakuten-campaign-body" style="min-height:64px;"></div><template id="rakuten-campaign-468x60"><a href="https://hb.afl.rakuten.co.jp/hsc/5a551010.ef9ce771.5a551011.de9e92cd/?link_type=pict&ut=eyJwYWdlIjoic2hvcCIsInR5cGUiOiJwaWN0IiwiY29sIjoxLCJjYXQiOiI0NCIsImJhbiI6Mjc5NDg1OCwiYW1wIjpmYWxzZX0%3D" target="_blank" rel="nofollow sponsored noopener" style="word-wrap:break-word;"><img src="https://hbb.afl.rakuten.co.jp/hsb/5a551010.ef9ce771.5a551011.de9e92cd/?me_id=1&me_adv_id=2794858&t=pict" border="0" style="margin:2px" alt="" title=""></a></template><template id="rakuten-campaign-234x60"><a href="https://hb.afl.rakuten.co.jp/hsc/5a551769.a0fc37d9.5a551011.de9e92cd/?link_type=pict&ut=eyJwYWdlIjoic2hvcCIsInR5cGUiOiJwaWN0IiwiY29sIjoxLCJjYXQiOiI0NCIsImJhbiI6Mjc5NDkwMSwiYW1wIjpmYWxzZX0%3D" target="_blank" rel="nofollow sponsored noopener" style="word-wrap:break-word;"><img src="https://hbb.afl.rakuten.co.jp/hsb/5a551769.a0fc37d9.5a551011.de9e92cd/?me_id=1&me_adv_id=2794901&t=pict" border="0" style="margin:2px" alt="" title=""></a></template><script>(function () {
+    </aside><main class="main-content"><aside id="price-freshness-notice" aria-label="価格情報の取得時点" style="margin:16px 0 0;padding:12px 16px;border:1px solid #e6c77d;border-radius:12px;background:#fff9ea;color:#66440c;font-size:.9rem"><p style="margin:0 0 4px"><strong>価格データ取得日時：</strong><time id="price-freshness-time" datetime="2026-12-15T06:10:06.165975+09:00">2026/12/15 06:10（日本時間）</time></p><p id="price-freshness-status" style="margin:0">表示は取得時点の参考情報です。更新されていない場合は過去の情報となります。</p><p style="margin:4px 0 0">購入前に販売ページで最新価格・在庫・セール条件を必ずご確認ください。</p></aside><script>(() => {
+  'use strict';
+  const notice = document.getElementById('price-freshness-notice');
+  const stamp = document.getElementById('price-freshness-time');
+  const status = document.getElementById('price-freshness-status');
+  if (!notice || !stamp || !status) return;
+  const collected = Date.parse(stamp.dateTime);
+  function refresh() {
+    const age = Date.now() - collected;
+    let message;
+    if (!Number.isFinite(age) || age < 0) {
+      message = '端末の時刻または取得日時を確認できません。最新価格は販売ページでご確認ください。';
+    } else if (age >= 24 * 60 * 60 * 1000) {
+      message = '価格情報の取得から24時間以上経過しています。値下がり・特価候補も取得時点の参考情報です。';
+    } else {
+      message = '表示している価格は取得時点の情報であり、リアルタイムの価格ではありません。';
+    }
+    if (status.textContent !== message) status.textContent = message;
+  }
+  refresh();
+  window.addEventListener('pageshow', refresh);
+  document.addEventListener('visibilitychange', refresh);
+  window.setInterval(refresh, 60 * 1000);
+})();</script><section class="hero"><p class="eyebrow">毎日自動更新</p><h1 id="page-heading" tabindex="-1">ガジェットの価格比較と価格履歴</h1><p>掲載商品の価格・レビュー件数・送料条件を比較できます。値下がり候補は保存済みの価格履歴に対する判定で、市場全体の最安値を示すものではありません。</p><div class="stats"><span>取得商品 556</span><span>追跡商品 767</span><span>特価候補 5</span></div><nav class="home-tools" aria-label="やりたいことから選ぶ"><a href="product-selector.html">予算で絞り込む</a><a href="charger-planner.html">充電器のW数を計算</a><a href="price-drops.html">値下がりを見る</a><a href="sim-optimizer.html">通信費を比べる</a></nav></section><!-- cf-rakuten-campaign-start --><section id="rakuten-campaign-slot" hidden aria-label="楽天市場の広告" style="margin:0 0 28px;text-align:center;"><p style="margin:0 0 6px;color:var(--muted);font-size:.8rem;">広告・PR｜楽天市場のキャンペーン</p><div id="rakuten-campaign-body" style="min-height:64px;"></div><template id="rakuten-campaign-468x60"><a href="https://hb.afl.rakuten.co.jp/hsc/5a551010.ef9ce771.5a551011.de9e92cd/?link_type=pict&ut=eyJwYWdlIjoic2hvcCIsInR5cGUiOiJwaWN0IiwiY29sIjoxLCJjYXQiOiI0NCIsImJhbiI6Mjc5NDg1OCwiYW1wIjpmYWxzZX0%3D" target="_blank" rel="nofollow sponsored noopener" style="word-wrap:break-word;"><img src="https://hbb.afl.rakuten.co.jp/hsb/5a551010.ef9ce771.5a551011.de9e92cd/?me_id=1&me_adv_id=2794858&t=pict" border="0" style="margin:2px" alt="" title=""></a></template><template id="rakuten-campaign-234x60"><a href="https://hb.afl.rakuten.co.jp/hsc/5a551769.a0fc37d9.5a551011.de9e92cd/?link_type=pict&ut=eyJwYWdlIjoic2hvcCIsInR5cGUiOiJwaWN0IiwiY29sIjoxLCJjYXQiOiI0NCIsImJhbiI6Mjc5NDkwMSwiYW1wIjpmYWxzZX0%3D" target="_blank" rel="nofollow sponsored noopener" style="word-wrap:break-word;"><img src="https://hbb.afl.rakuten.co.jp/hsb/5a551769.a0fc37d9.5a551011.de9e92cd/?me_id=1&me_adv_id=2794901&t=pict" border="0" style="margin:2px" alt="" title=""></a></template><script>(function () {
   const slot = document.getElementById("rakuten-campaign-slot");
   if (!slot || slot.dataset.mounted === "1") return;
   const parent = slot.parentElement;
