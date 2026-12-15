@@ -3,7 +3,7 @@
 import json
 import os
 import re
-from datetime import datetime, timezone
+from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
 from urllib.error import URLError
 
@@ -22,12 +22,21 @@ def generation(value, now):
         raise ValueError("INVALID_GENERATION")
     return stamp, digest
 
-def inspect(source, get, now):
+PRIOR_VERIFIED = "PRE_COLLECTION_PREVIOUS_RELEASE_VERIFIED"
+
+def inspect(source, get, now, *, scheduled=False):
     try:
         source_time, source_hash = generation(source, now)
     except (ValueError, TypeError, PipelineError):
         return "SOURCE_INVALID"
-    if source_time.astimezone(JST).date() != now.astimezone(JST).date():
+    # A 10:15 JST cron can start after midnight. Until the next collection
+    # starts, check yesterday's actual delivery, never credit it to today.
+    local = now.astimezone(JST)
+    source_day = source_time.astimezone(JST).date()
+    prior = (scheduled and local.time() < time(6, 10)
+             and source_day == local.date() - timedelta(days=1)
+             and now - source_time < timedelta(hours=24))
+    if source_day != local.date() and not prior:
         return "SOURCE_NOT_TODAY"
     try:
         response = get("release-status.json")
@@ -44,9 +53,10 @@ def inspect(source, get, now):
     if live_time != source_time or live_hash != source_hash:
         return "LIVE_GENERATION_MISMATCH"
     checks = inspect_current_snapshot(get, source["collectedAt"], site_url=CLOUDFLARE_URL)
-    if not all(v == "READY" for v in checks.values()):
+    if not {"feed.json", "home-data-source", "robots.txt"}.issubset(checks) or not all(
+            v == "READY" for v in checks.values()):
         return "LIVE_FEED_HOME_OR_ROBOTS_MISMATCH"
-    return "CURRENT_SOURCE_OBSERVED"
+    return PRIOR_VERIFIED if prior else "CURRENT_SOURCE_OBSERVED"
 
 def main():
     try:
@@ -55,10 +65,13 @@ def main():
         else:
             source = json.loads((ROOT / "data/collection-status.json").read_text(encoding="utf-8"))
             result = inspect(source, lambda name: fetch_public(name, site_url=CLOUDFLARE_URL),
-                             datetime.now(timezone.utc))
+                             datetime.now(timezone.utc),
+                             scheduled=os.environ.get("GITHUB_EVENT_NAME") == "schedule")
     except (ValueError, TypeError, OSError, PipelineError):
         result = "WATCH_CONFIG_OR_SOURCE_UNAVAILABLE"
     print("PRODUCT_RELEASE_WATCH: " + result)
+    if result == PRIOR_VERIFIED:
+        print("::notice::Previous JST day verified before 06:10. Today's release is pending.")
     if os.environ.get("GITHUB_OUTPUT"):
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
             f.write("result=" + result + "\n")
@@ -66,7 +79,7 @@ def main():
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
             f.write("## Independent public product generation\n\n" + result +
                     "\n\nPublic release marker, visible home update, feed and robots are checked against the source snapshot. This is not an Actions publication receipt or a sales check.\n")
-    return 0 if result == "CURRENT_SOURCE_OBSERVED" else 1
+    return 0 if result in ("CURRENT_SOURCE_OBSERVED", PRIOR_VERIFIED) else 1
 
 if __name__ == "__main__":
     raise SystemExit(main())

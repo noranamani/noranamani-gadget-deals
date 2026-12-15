@@ -175,7 +175,10 @@ def main():
             fail("CHARGER_PLANNER_MARKUP_INVALID")
     if site_url and f"<loc>{site_url}/charger-planner.html</loc>" not in sitemap_text:
         fail("CHARGER_PLANNER_SITEMAP_MISSING")
-    for filename in re.findall(r'href="([a-z0-9-]+\.html)"', planner):
+    if 'href="product-selector.html#from-planner"' in planner and (
+            'id="from-planner"' not in selector_html or '<option value="usb-charger">' not in selector_html):
+        fail("CHARGER_PLANNER_FILTER_MISSING")
+    for filename in re.findall(r'href="([a-z0-9-]+\.html)(?:#from-planner)?"', planner):
         if DOCS / filename not in rendered_pages:
             fail("CHARGER_PLANNER_LINK_INVALID")
 

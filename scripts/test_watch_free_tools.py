@@ -15,6 +15,11 @@ from test_live_tools import ID, snapshots
 
 
 class IndependentFreeToolsWatchTests(unittest.TestCase):
+    def test_production_cannot_silently_drop_the_third_tool(self):
+        rows = snapshots()
+        report = watch.inspect_availability(rows.__getitem__, ID, site_url=watch.SITE)
+        self.assertEqual(report[watch.PLANNER], "PLANNER_DISCOVERY_MISSING")
+
     def test_historic_home_without_canonical_is_allowed(self):
         rows = snapshots()
         old = rows["index.html"]
