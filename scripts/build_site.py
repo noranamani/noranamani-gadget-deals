@@ -12,6 +12,7 @@ from affiliate_quality import (displayable, listing_period, merchant_promotion_c
 from sim_optimizer import SIM_STYLE, sim_page
 from product_selector import MAX_PER_CATEGORY, SELECTOR_STYLE, selector_page
 import charger_planner
+from price_freshness import decorate
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
@@ -360,7 +361,7 @@ def layout(site: dict, title: str, body: str, description: str = "",
       <a{selector_class} href="product-selector.html">ガジェット選定</a>
       {power_nav}
     </aside>'''
-    return f'''<!doctype html>
+    markup = f'''<!doctype html>
 <html lang="ja"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{esc(title)} | {site_name}</title>
@@ -414,6 +415,9 @@ document.addEventListener("click", function(event) {{
 }});
 </script>
 </body></html>'''
+    if "_price_data_updated_at" in site:
+        return decorate(markup, canonical_file, site["_price_data_updated_at"])
+    return markup
 
 
 def home_quick_tools() -> str:
@@ -432,6 +436,7 @@ def main() -> None:
     site = load(CONFIG / "site.json", {})
     site = {**site, "_planner_built": True}
     products = load(DATA / "products.json", {"categories": [], "deals": [], "stats": {}})
+    site["_price_data_updated_at"] = products.get("updatedAt")
     editorial = load(DATA / "editorial.json", {})
     comparison_config = load(CONFIG / "comparisons.json", {"pages": []})
     display_clock = datetime.now(timezone.utc)
