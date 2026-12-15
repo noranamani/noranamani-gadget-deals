@@ -1,0 +1,51 @@
+name: Owner requested price notice only 2026-12-15
+on:
+  push:
+    branches: ['maintenance/price-notice-only-20261215']
+    paths:
+      - '.github/workflows/price-notice-only-20261215.yml'
+permissions:
+  contents: read
+concurrency:
+  group: gadget-cloudflare-preview
+  cancel-in-progress: false
+jobs:
+  notice:
+    if: github.event_name == 'push' && github.run_attempt == 1 && github.repository == 'noranamani/noranamani-gadget-deals'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - name: Check out exact current release
+        run: |
+          git fetch origin refs/heads/cloudflare-release:refs/remotes/origin/cloudflare-release
+          git worktree add --detach "$RUNNER_TEMP/notice-release" refs/remotes/origin/cloudflare-release
+      - name: Verify original and apply only reviewed price notice
+        id: patch
+        env:
+          NOTICE_RELEASE_CHECKOUT: ${{ runner.temp }}/notice-release
+        run: python -X utf8 scripts/price_notice_only_20261215.py
+      - name: Verify all published bytes after notice-only maintenance
+        env:
+          NOTICE_RELEASE_CHECKOUT: ${{ runner.temp }}/notice-release
+          EXPECTED_TIP: ${{ steps.patch.outputs.commit }}
+        shell: bash
+        run: |
+          set -eu
+          for attempt in $(seq 1 16); do
+            test "$(git ls-remote origin refs/heads/cloudflare-release | cut -f1)" = "$EXPECTED_TIP"
+            if python -X utf8 scripts/cloudflare_preview.py verify --output "$NOTICE_RELEASE_CHECKOUT/site"; then
+              test "$(git ls-remote origin refs/heads/cloudflare-release | cut -f1)" = "$EXPECTED_TIP"
+              echo "PRICE_NOTICE_PUBLIC_BYTES_VERIFIED: $EXPECTED_TIP"
+              exit 0
+            fi
+            sleep 20
+          done
+          exit 1
