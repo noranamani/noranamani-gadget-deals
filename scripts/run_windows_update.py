@@ -8,7 +8,7 @@ import uuid
 from datetime import datetime, time, timezone
 from pathlib import Path
 
-from collection_pipeline import collect_generation, validate_queries
+from collection_pipeline import collect_generation, recheck_december_consent, validate_queries
 from git_pipeline import GitRepository
 from pipeline_common import (COLLECTION_FILES, JST, PipelineError, load_json,
                              read_bytes, timestamp)
@@ -108,8 +108,10 @@ def run_update(cfg: dict, apply: bool, clock=lambda: datetime.now(timezone.utc))
             generation = Path(result['generation'])
             files = {name: read_bytes(generation / name) for name in COLLECTION_FILES}
             commit = repo.prepare_commit(base, files, 'collection')
-            repo.push_if_unchanged(base, commit,
-                before_push=lambda: require_push_window(clock(), started, verification['expiresAt']))
+            def before_push():
+                recheck_december_consent(cfg['affiliate_proof'], result['status'], clock())
+                require_push_window(clock(), started, verification['expiresAt'])
+            repo.push_if_unchanged(base, commit, before_push=before_push)
             result.update(pushed=True, commit=commit)
         return result
 

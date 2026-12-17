@@ -10,9 +10,10 @@ from pathlib import Path
 
 from fetch_rakuten import build_products, unwrap_items
 from pipeline_common import (PipelineError, SnapshotStore, assert_no_secrets, digest, history_preserved,
-                             json_bytes, load_json, sha256, source_hashes, validate_history)
+                             json_bytes, load_json, sha256, source_hashes, timestamp, validate_history)
 from rakuten_client import RakutenClient, affiliate_url
-from windows_credentials import read_windows_credentials, affiliate_proof, FOLLOWUP_MODE
+from affiliate_continuity import CONTINUITY_MODES, DECEMBER_MODE, FOLLOWUP_MODE, validate_continuity
+from windows_credentials import read_windows_credentials, affiliate_proof
 from output_policy import OutputPolicy
 
 
@@ -33,6 +34,40 @@ def validate_queries(queries):
         raise PipelineError('QUERY_DUPLICATE_ID')
 
 
+def _affiliate_fields(verification: dict, now: datetime) -> dict:
+    """Validate exceptions before the first request. Never propagate private evidence."""
+    fields = {'affiliateVerified': verification.get('verified') is True,
+              'affiliateVerificationExpiresAt': verification.get('expiresAt')}
+    mode = verification.get('mode')
+    if mode in (None, 'official'):
+        if any(key in verification for key in ('authorizedAt', 'originalProofExpiresAt',
+                                                'firstAuthorizedAt', 'priorAuthorizedAt', 'priorExpiresAt')):
+            raise PipelineError('AFFILIATE_MAINTENANCE_MODE_INVALID')
+        return fields
+    if mode not in CONTINUITY_MODES:
+        raise PipelineError('AFFILIATE_MAINTENANCE_MODE_INVALID')
+    fields.update(affiliateVerificationMode=mode,
+                  affiliateOriginalProofExpiresAt=verification.get('originalProofExpiresAt'),
+                  affiliateContinuityAuthorizedAt=verification.get('authorizedAt'))
+    if mode in (FOLLOWUP_MODE, DECEMBER_MODE):
+        fields['affiliatePriorContinuityAuthorizedAt'] = verification.get('priorAuthorizedAt')
+    if mode == DECEMBER_MODE:
+        fields['affiliateFirstContinuityAuthorizedAt'] = verification.get('firstAuthorizedAt')
+        fields['affiliatePriorContinuityExpiresAt'] = verification.get('priorExpiresAt')
+    validate_continuity(fields, now, timestamp(fields['affiliateVerificationExpiresAt']))
+    return fields
+
+
+def recheck_december_consent(proof_path: Path | None, status: dict, now: datetime) -> None:
+    """Recheck local revocation/rotation before pushing data or dispatching publication."""
+    if status.get('affiliateVerificationMode') != DECEMBER_MODE:
+        return
+    current = affiliate_proof(proof_path, read_windows_credentials(), now)
+    if (current.get('mode') != DECEMBER_MODE
+            or _affiliate_fields(current, now) != {k: v for k, v in status.items() if k.startswith('affiliate')}):
+        raise PipelineError('MAINTENANCE_DECEMBER_LOCAL_EVIDENCE_CHANGED')
+
+
 def collect_generation(root: Path, state: Path, requester, verification: dict,
                        now: datetime, source_commit: str, secrets=(), checkpoint=lambda phase: None,
                        output_policy: OutputPolicy | None = None) -> dict:
@@ -41,6 +76,7 @@ def collect_generation(root: Path, state: Path, requester, verification: dict,
         raise PipelineError('STATE_MUST_BE_SEPARATE')
     if not re.fullmatch(r'[0-9a-f]{40}', source_commit) or now.tzinfo is None:
         raise PipelineError('GENERATION_CONTEXT_INVALID')
+    affiliate = _affiliate_fields(verification, now)
     expected = source_hashes(root)
     history = load_json(root / 'data/history.json')
     validate_history(history)
@@ -96,17 +132,7 @@ def collect_generation(root: Path, state: Path, requester, verification: dict,
     status = {'schemaVersion': 1, 'collectedAt': products['updatedAt'], 'sourceCommit': source_commit,
               'productsSha256': sha256(json_bytes(products)), 'historySha256': sha256(json_bytes(updated_history)),
               'queriesSha256': expected['config/queries.json'], 'siteConfigSha256': expected['config/site.json'],
-              'affiliateVerified': verification.get('verified') is True,
-              'affiliateVerificationExpiresAt': verification.get('expiresAt'),
-              'categories': categories, 'historyPreservation': preservation}
-    if verification.get('mode') in ('maintenance_continuity', FOLLOWUP_MODE):
-        # Disclose the original expiry without pretending that it was renewed.
-        # Cloud publication can independently reject an overlong exception.
-        status['affiliateVerificationMode'] = verification['mode']
-        status['affiliateOriginalProofExpiresAt'] = verification['originalProofExpiresAt']
-        status['affiliateContinuityAuthorizedAt'] = verification['authorizedAt']
-        if verification['mode'] == FOLLOWUP_MODE:
-            status['affiliatePriorContinuityAuthorizedAt'] = verification['priorAuthorizedAt']
+              **affiliate, 'categories': categories, 'historyPreservation': preservation}
     if output_policy is not None:
         if not isinstance(output_policy, OutputPolicy):
             raise PipelineError('OUTPUT_POLICY_INVALID')

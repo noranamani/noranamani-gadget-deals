@@ -17,6 +17,7 @@ from output_policy import OutputPolicy
 from pipeline_common import JST, PipelineError, digest, load_json, read_bytes, timestamp, write_json
 from publication_pipeline import validate_collection, validate_daily, validate_publication, prepare_publication, verify_bundle, week_label
 from run_windows_update import load_config, run_update, require_start_window, REPOSITORY_URL
+from collection_pipeline import recheck_december_consent
 from windows_credentials import read_windows_credentials
 from windows_editorial import daily, weekly, require_windows_owner
 from recovery_state import RecoveryState, inspect_recovery
@@ -262,6 +263,8 @@ def orchestrate(cfg, clock=lambda: datetime.now(timezone.utc), pause=timing.slee
             formal = cloudflare_receipt.official(source)
             def check_current():
                 validate_daily(source, clock())
+                recheck_december_consent(cfg.get('affiliate_proof'),
+                                         load_json(source/'data/collection-status.json'), clock())
                 verify_bundle(artifact, clock())
                 if formal:
                     cloudflare_receipt.require_same_site(repo, base, repo.fetch_main())
