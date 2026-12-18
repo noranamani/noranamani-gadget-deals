@@ -27,7 +27,7 @@ class Rounds(f.StaticFixture):
 
     def setUp(self):
         super().setUp()
-        tmp = TemporaryDirectory()
+        tmp = TemporaryDirectory(dir=self.root.parent)
         self.addCleanup(tmp.cleanup)
         self.private = Path(tmp.name)
         for name in workspace.FOLDERS:
@@ -184,6 +184,15 @@ class Rounds(f.StaticFixture):
         self.assertEqual((later["weekly"], later["pages"]), ("invalid", "invalid"))
         self.assertGreater(later["referencesDue"], 0)
         self.assertNotIn("family-data", workspace.inventory(self.private))
+
+    @patch.object(routine.sys, "platform", "win32")
+    def test_system_drive_release_still_stops_before_measurement(self):
+        system_disk = Mock()
+        system_disk.resolve.return_value.drive = "C:"
+        with self.assertRaisesRegex(ValueError, "local-release-required"):
+            routine.cycle(self.private, f.NOW, "weekly", site=system_disk, limit=1, run=True, reader=self.reader)
+        self.assertFalse(list(self.reports.iterdir()))
+        self.reader.assert_not_called()
 
     def test_navigation_is_partitioned_and_never_treated_as_sales(self):
         current = SPAN + "/sim-optimizer,unknown,"
