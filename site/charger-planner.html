@@ -87,7 +87,7 @@
    </div>
    <p class="power-line"><strong>購入前に確認</strong></p>
    <p class="power-note">次の比較ページは公称出力を探す入口です。商品名だけでは、ポート別の配分や端末との相性は分かりません。</p>
-   <a hidden class="power-link" data-watt-class="65" href="comparison-usb-charger-65w.html">65Wクラスの価格と条件を見る →</a><a hidden class="power-link" data-watt-class="100" href="comparison-usb-charger-100w.html">100Wクラスの価格と条件を見る →</a><a class="power-link" href="category-usb-charger.html">USB-C充電器の一覧で比較する →</a><a class="power-link" href="product-selector.html">予算とレビュー件数で絞る →</a>
+   <a hidden class="power-link" data-guide="comparison" data-watt-class="65" href="comparison-usb-charger-65w.html">65Wクラスの価格と条件を見る →</a><a hidden class="power-link" data-guide="comparison" data-watt-class="100" href="comparison-usb-charger-100w.html">100Wクラスの価格と条件を見る →</a><a class="power-link" data-guide="category" href="category-usb-charger.html">USB-C充電器の一覧で比較する →</a><a class="power-link" data-guide="tool" href="product-selector.html#from-planner">USB-C充電器を予算とレビュー件数で絞る →</a>
   </aside>
  </div>
  <section class="power-guide">
@@ -200,6 +200,18 @@ get('power-clear').addEventListener('click',()=>fill([]));
 })();</script></main></div>
 <footer><div class="wrap"><p>このサイトには楽天アフィリエイトのリンクが含まれます。価格・在庫等は取得時点の情報です。購入前に販売ページをご確認ください。</p><p><a href="privacy.html">運営・プライバシー</a> ・ Supported by Rakuten Developers</p></div></footer>
 <script>
+
+document.addEventListener("click", function(event) {
+  if (!event.isTrusted || event.defaultPrevented || typeof window.gtag !== "function") return;
+  const link = event.target.closest("main a[data-guide]");
+  if (!link || !/^(?:product-selector\.html(?:#(?:pick-[a-z0-9-]+|from-planner))?|(?:charger-planner|sim-optimizer|category-[a-z0-9-]+|comparison-[a-z0-9-]+)\.html)$/.test(link.getAttribute("href"))) return;
+  try {
+    if (new URL(link.href).origin !== location.origin) return;
+    const type = link.dataset.guide;
+    if (!["tool", "comparison", "category"].includes(type)) return;
+    window.gtag("event", "gadget_navigation", {destination_type: type, transport_type: "beacon"});
+  } catch (_) { /* Internal links must work without analytics. */ }
+});
 document.addEventListener("click", function(event) {
   const link = event.target.closest("a[data-affiliate-code]");
   if (!link || typeof window.gtag !== "function") return;
