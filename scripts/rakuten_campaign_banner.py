@@ -11,6 +11,7 @@ import re
 from urllib.parse import parse_qs, urlsplit
 
 from pipeline_common import PipelineError, load_json
+from price_freshness import MARKER, NOTICE_ID, notice_markup
 
 # Accept the specific two-tag official image-link format only. No arbitrary
 # attributes, active content, scripts, extra links or changed provider markup.
@@ -114,13 +115,30 @@ def apply(root, output):
     home, privacy = output / "index.html", output / "privacy.html"
     original = home.read_bytes().decode("utf-8")
     policy = privacy.read_bytes().decode("utf-8")
-    marker = '<main class="main-content"><section class="hero">'
-    if (original.count(marker) != 1 or START in original or END in original
+    # The current builder inserts a timestamp and its script ahead of the
+    # hero. Reconstruct the exact notice from this bundle's audited products.
+    # Never skip an arbitrary block to find a more convenient insertion point.
+    notice = ""
+    if NOTICE_ID in original:
+        products = load_json(root / "data/products.json")
+        stamp = products.get("updatedAt") if isinstance(products, dict) else None
+        notice = notice_markup(stamp)
+        if '<time id="price-freshness-time"' not in notice or original.count(f'id="{NOTICE_ID}"') != 1:
+            raise PipelineError("CF_CAMPAIGN_PAGE_STRUCTURE_INVALID")
+        # apply_production_seo writes native newlines. Accept only a complete
+        # LF or CRLF version and leave the input bytes untouched.
+        if MARKER + notice not in original:
+            notice = notice.replace("\n", "\r\n")
+    hero = '<section class="hero">'
+    marker = MARKER + notice + hero
+    if (original.count(MARKER) != 1 or original.count(hero) != 1 or original.count(marker) != 1
+            or START in original or END in original
             or "rakuten-campaign-slot" in original or DISCLOSURE in policy
             or policy.count("<h2>データについて</h2>") != 1):
         raise PipelineError("CF_CAMPAIGN_PAGE_STRUCTURE_INVALID")
-    pos = original.find("</section>", original.index(marker))
-    if pos == -1:
+    begin = original.index(marker) + len(marker)
+    pos = original.find("</section>", begin)
+    if pos == -1 or "<section" in original[begin:pos] or "</main>" in original[begin:pos]:
         raise PipelineError("CF_CAMPAIGN_PAGE_STRUCTURE_INVALID")
     pos += len("</section>")
     rendered = block(cfg)
