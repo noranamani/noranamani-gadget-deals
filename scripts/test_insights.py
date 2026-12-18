@@ -400,7 +400,9 @@ class StaticFixture(unittest.TestCase):
     extra = set()
 
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
+        # The Windows runner's ordinary TEMP can be on the system disk.
+        # Keep the synthetic site on the same drive as the checked-out tests.
+        tmp = tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[1])
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.names = ["index", *sorted(topics.TOOLS | self.extra)]
@@ -449,7 +451,7 @@ class ArticleProof(StaticFixture):
 
     def setUp(self):
         super().setUp()
-        tmp = tempfile.TemporaryDirectory()
+        tmp = tempfile.TemporaryDirectory(dir=self.root.parent)
         self.addCleanup(tmp.cleanup)
         self.private = Path(tmp.name)
         for name in workspace.FOLDERS:
