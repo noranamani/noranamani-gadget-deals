@@ -11,6 +11,8 @@ import rakuten_campaign_banner as banner
 from pipeline_common import PipelineError, write_json
 import test_cloudflare_preview as preview_tests
 import cloudflare_preview as cf
+from build_site import layout
+from price_freshness import MARKER, notice_markup, decorate
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -46,6 +48,57 @@ class CampaignTests(unittest.TestCase):
         self.assertIn(banner.DISCLOSURE, (self.out / "privacy.html").read_text(encoding="utf-8"))
         with self.assertRaisesRegex(PipelineError, "CF_CAMPAIGN_PAGE_STRUCTURE_INVALID"):
             banner.apply(self.root, self.out)
+
+    def test_real_home_layout_with_notice_keeps_timestamp_hero_products_and_originals(self):
+        if not self.cfg["enabled"]:
+            self.skipTest("campaign disabled")
+        stamp = "2026-12-14T21:10:06.165975Z"
+        write_json(self.root / "data/products.json", {"updatedAt": stamp})
+        site = {"site_name": "fixture", "site_url": "https://example.invalid",
+                "note_url": "https://note.com/example", "_price_data_updated_at": stamp}
+        hero = '<section class="hero"><h1>見出し</h1></section>'
+        body = hero + '<section><a href="product-selector.html">選ぶ</a></section>'
+        original = layout(site, "テスト", body, canonical_file="index.html")
+        home = self.out / "index.html"
+        home.write_bytes(original.encode())
+        banner.apply(self.root, self.out)
+        html = home.read_bytes().decode()
+        block = banner.block(self.cfg)
+        self.assertIn(MARKER + notice_markup(stamp) + '<section class="hero">', original)
+        self.assertTrue("</h1></section>" + block + '<section><a href="product-selector.html">' in html)
+        self.assertTrue(html.replace(block, "", 1) == original)
+        self.assertEqual(html.count(block), 1)
+
+    def test_wrong_generation_duplicate_or_modified_notice_fails_before_writing(self):
+        if not self.cfg["enabled"]:
+            self.skipTest("campaign disabled")
+        stamp = "2026-12-14T21:10:06.165975Z"
+        write_json(self.root / "data/products.json", {"updatedAt": stamp})
+        home = self.out / "index.html"
+        notice = notice_markup(stamp)
+        for bad in (notice_markup(None), notice_markup("2026-12-15T21:10:06Z"),
+                    notice.replace("価格データ取得日時", "不正"), notice * 2, notice + "<hr>",
+                    MARKER + notice, notice + '<section class="hero">追加</section>',
+                    notice.replace("\n", "\r\n", 1)):
+            with self.subTest(size=len(bad)):
+                original = self.home.replace(MARKER, MARKER + bad)
+                home.write_bytes(original.encode())
+                with self.assertRaisesRegex(PipelineError, "CF_CAMPAIGN_PAGE_STRUCTURE_INVALID"):
+                    banner.apply(self.root, self.out)
+                self.assertEqual(home.read_bytes(), original.encode())
+                self.assertEqual((self.out / "privacy.html").read_bytes(), self.privacy.encode())
+
+    def test_crlf_notice_and_multiline_template_roundtrip(self):
+        if not self.cfg["enabled"]:
+            self.skipTest("campaign disabled")
+        stamp = "2026-12-14T21:10:06Z"
+        write_json(self.root / "data/products.json", {"updatedAt": stamp})
+        original = decorate(self.home + "\n", "index.html", stamp).replace("\n", "\r\n")
+        home = self.out / "index.html"
+        home.write_bytes(original.encode())
+        banner.apply(self.root, self.out)
+        result = home.read_bytes()
+        self.assertTrue(result.replace(banner.block(self.cfg).encode(), b"", 1) == original.encode())
 
     def test_disabled_and_tampered_html(self):
         write_json(self.config_path, {"enabled": False, "468x60": None, "234x60": None})
@@ -119,6 +172,9 @@ class CampaignReleaseIntegration(unittest.TestCase):
             home = fixture.docs / "index.html"
             original = home.read_bytes().decode().replace(
                 "<body>Test</body>", '<body><main class="main-content"><section class="hero">Test</section></main></body>')
+            stamp = fixture.status["collectedAt"]
+            write_json(fixture.root / "data/products.json", {"categories": [], "updatedAt": stamp})
+            original = decorate(original, "index.html", stamp)
             home.write_bytes(original.encode())
             policy = fixture.docs / "privacy.html"
             policy.write_bytes(policy.read_bytes().replace(b"<body>Test</body>", '<body><h2>データについて</h2></body>'.encode()))
