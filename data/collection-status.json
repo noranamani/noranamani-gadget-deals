@@ -1,17 +1,23 @@
 {
   "schemaVersion": 1,
-  "collectedAt": "2026-12-14T21:10:06.165975Z",
-  "sourceCommit": "ebf1ead63ea6d7cc54c154b858dd1fb0855dea3e",
-  "productsSha256": "38b7b243b929756cfd411c9f863657b19773b0d8f93cd702611d7e10346d60df",
-  "historySha256": "f0bb81a4106c6c24ed881004fa0af48e8b813be2b40ce9d5b854b8415bc0cc75",
+  "collectedAt": "2026-12-18T21:10:06.980202Z",
+  "sourceCommit": "1bf97f898d756163423888dd59b3eb3bdbed395d",
+  "productsSha256": "157aa5b6e559a89c46bf9a7af894e9ddc6d0f92fa59178291147dbb4ae39e9f2",
+  "historySha256": "ac80f063bcd44e4f96ebe11cf800935774c4df4ea5c6644809b1d560a5561e91",
   "queriesSha256": "c720bb92c76e417a692996d89cb52faaca5bf982d9c4f9996a97890faa98917a",
   "siteConfigSha256": "7b6456fc1ca5d95042d3415faf6b7511452614ac86b4945832e59401819a0698",
   "affiliateVerified": true,
-  "affiliateVerificationExpiresAt": "2026-12-15T15:00:00+00:00",
+  "affiliateVerificationExpiresAt": "2027-01-06T15:00:00+00:00",
+  "affiliateVerificationMode": "maintenance_continuity_20261215",
+  "affiliateOriginalProofExpiresAt": "2026-11-20T05:37:21.374999+00:00",
+  "affiliateContinuityAuthorizedAt": "2026-12-18T00:29:50.998328+00:00",
+  "affiliatePriorContinuityAuthorizedAt": "2026-11-25T00:04:15.218688+00:00",
+  "affiliateFirstContinuityAuthorizedAt": "2026-11-19T06:07:00.545452+00:00",
+  "affiliatePriorContinuityExpiresAt": "2026-12-15T15:00:00+00:00",
   "categories": [
     {
       "id": "usb-charger",
-      "fetchedUnique": 55,
+      "fetchedUnique": 56,
       "displayed": 18
     },
     {
@@ -21,22 +27,22 @@
     },
     {
       "id": "microsd",
-      "fetchedUnique": 50,
+      "fetchedUnique": 49,
       "displayed": 18
     },
     {
       "id": "car-charger",
-      "fetchedUnique": 52,
+      "fetchedUnique": 53,
       "displayed": 18
     },
     {
       "id": "car-phone-holder",
-      "fetchedUnique": 60,
+      "fetchedUnique": 59,
       "displayed": 18
     },
     {
       "id": "carplay-android-auto",
-      "fetchedUnique": 54,
+      "fetchedUnique": 52,
       "displayed": 18
     },
     {
@@ -46,33 +52,29 @@
     },
     {
       "id": "mobile-router",
-      "fetchedUnique": 37,
+      "fetchedUnique": 38,
       "displayed": 18
     },
     {
       "id": "power-bank",
-      "fetchedUnique": 50,
+      "fetchedUnique": 48,
       "displayed": 18
     },
     {
       "id": "usb-c-cable",
-      "fetchedUnique": 44,
+      "fetchedUnique": 46,
       "displayed": 18
     },
     {
       "id": "usb-c-hub",
-      "fetchedUnique": 56,
+      "fetchedUnique": 55,
       "displayed": 18
     }
   ],
   "historyPreservation": {
-    "previousKeys": 764,
-    "previousRecords": 25994,
-    "currentKeys": 767,
-    "currentRecords": 26550
-  },
-  "affiliateVerificationMode": "maintenance_continuity_20261124",
-  "affiliateOriginalProofExpiresAt": "2026-11-20T05:37:21.374999+00:00",
-  "affiliateContinuityAuthorizedAt": "2026-11-25T00:04:15.218688+00:00",
-  "affiliatePriorContinuityAuthorizedAt": "2026-11-19T06:07:00.545452+00:00"
+    "previousKeys": 767,
+    "previousRecords": 26550,
+    "currentKeys": 778,
+    "currentRecords": 27104
+  }
 }
