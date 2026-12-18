@@ -4,11 +4,20 @@ Displays only items for which a single currently comparable product price is
 available. Does not infer technical specifications or any market-wide minimum.
 """
 import html
+import re
 from affiliate_quality import displayable, recommendable, variant_price_uncertain
 
 MAX_PER_CATEGORY = 8
 
 SELECTOR_STYLE = r"""
+.selector-guides [hidden]{display:none}
+.selector-guides a{display:inline-flex;align-items:center;min-height:44px;padding:8px 11px;margin:4px 6px 0 0;
+background:var(--soft,#eef5fb);color:#10598f;font-size:.92rem;font-weight:700;border-radius:9px;overflow-wrap:anywhere}
+.selector-guides a:focus-visible{outline:2px solid var(--accent,#1264a3)}
+.selector-guides p{font-size:.9rem;margin:14px 0 0;line-height:1.65}
+@media(max-width:900px){
+  .selector-panel,.selector-panel :is(a,input,select,button){scroll-margin-top:148px}
+}
 .selector-controls {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;align-items:end}
 .selector-panel {background:var(--card,#fff);border:1px solid var(--line,#ddd);border-radius:17px;padding:19px;margin:18px 0}
 .selector-panel h2 {margin:0 0 10px}
@@ -79,11 +88,20 @@ SELECTOR_JS = r"""
         price:Number(product.dataset.price),reviews:Number(product.dataset.reviews),
         score:Number(product.dataset.score),drop:Number(product.dataset.drop)};
     });
-    // Only a fixed internal shortcut. Never read or transfer the user's
-    // wattages, budget or review count, or count page load as tool usage.
-    if (window.location && window.location.hash==="#from-planner" &&
-        items.some(function (row){return row.category==="usb-charger";})) {
-      get("selector-category").value="usb-charger";
+    // Only categories that actually have eligible cards. Never transfer form values.
+    function applyShortcut() {
+      if (!window.location) return false;
+      var hash=window.location.hash;
+      if (hash!=="#from-planner" && !hash.startsWith("#pick-")) return false;
+      var pick=hash==="#from-planner" ? "usb-charger" :
+        (/^#pick-[a-z0-9-]+$/.test(hash) ? hash.slice(6) : "");
+      var available=pick && items.some(function(row){return row.category===pick;});
+      get("selector-category").value=available ? pick : "all";
+      return true;
+    }
+    applyShortcut();
+    if (typeof window.addEventListener==="function") {
+      window.addEventListener("hashchange",function(){if (applyShortcut()) update();});
     }
     function update() {
       var raw=get("selector-price").value.trim();
@@ -91,6 +109,12 @@ SELECTOR_JS = r"""
         maxPrice:raw===""?null:Number(raw),
         minReviews:Number(get("selector-reviews").value),
         order:get("selector-order").value};
+      var guides=get("selector-guides");
+      if (guides && guides.children) {
+        Array.prototype.forEach.call(guides.children,function(section){
+          section.hidden=section.dataset.group!==filters.category;
+        });
+      }
       try {
         var chosen=choose(items,filters);
         cards.forEach(function (c){c.hidden=true;});
@@ -155,12 +179,36 @@ def selected_products(products, now):
     return selected
 
 
-def selector_page(products, now, card_renderer):
+def category_guides(categories, comparisons):
+    """Use the same activated comparison set as the generator, never future slugs."""
+    if comparisons is None:
+        return "", ""
+    targets = []
+    blocks = []
+    for key, label in categories:
+        if not re.fullmatch(r"[a-z0-9-]+", key):
+            continue
+        targets.append(f'<span id="pick-{key}" hidden></span>')
+        links = [f'<a data-guide="category" href="category-{key}.html">{_safe(label)}の一覧へ</a>']
+        for spec in comparisons:
+            slug = spec.get("id", "")
+            if (spec.get("parentCategory") == key and re.fullmatch(r"[a-z0-9-]+", slug)
+                    and spec.get("name")):
+                links.append(f'<a data-guide="comparison" href="comparison-{slug}.html">'
+                             f'{_safe(spec["name"])}を比較</a>')
+        blocks.append(f'<div data-group="{key}" hidden><p>予算・件数を外してさらに比較</p>'
+                      + "".join(links) + '</div>')
+    return "".join(targets), ('<div id="selector-guides" class="selector-guides">' +
+                              "".join(blocks) + '</div>' if blocks else "")
+
+
+def selector_page(products, now, card_renderer, *, comparisons=None):
     rows = selected_products(products, now)
     categories = []
     for cat_id, name, _ in rows:
         if cat_id not in [x[0] for x in categories]:
             categories.append((cat_id, name))
+    targets, guides = category_guides(categories, comparisons)
     options = "".join(
         f'<option value="{_safe(cat_id)}">{_safe(name)}</option>'
         for cat_id, name in categories
@@ -182,7 +230,7 @@ def selector_page(products, now, card_renderer):
         '当サイト内での比較であり市場全体の最安値ではありません。'
         '商品仕様・クーポン条件・表示価格・送料は、購入前に販売ページで確認してください。'
         'このページには楽天アフィリエイトリンクが含まれます。</p></section>'
-        '<section class="selector-panel" aria-labelledby="selector-title"><h2 id="selector-title">絞り込み条件</h2>'
+        f'{targets}<section class="selector-panel" aria-labelledby="selector-title"><h2 id="selector-title">絞り込み条件</h2>'
         '<div class="selector-controls">'
         '<label class="selector-field" for="selector-category">カテゴリ'
         '<select id="selector-category"><option value="all">すべて</option>' + options + '</select></label>'
@@ -201,7 +249,8 @@ def selector_page(products, now, card_renderer):
         'カテゴリや製品の機能・性能は商品名だけから推測しません。</p>'
         '<div class="selector-results"><p id="selector-count" class="selector-count" '
         'role="status" aria-live="polite">候補を読み込み中</p>'
-        '<button id="selector-reset" class="selector-reset" type="button">条件を初期化</button></div></section>'
+        '<button id="selector-reset" class="selector-reset" type="button">条件を初期化</button></div>'
+        f'{guides}</section>'
         '<div id="selector-grid" class="selector-grid">'
         + cards + '</div>'
         '<p id="selector-empty" class="selector-empty" hidden>条件に一致する比較候補がありません。'

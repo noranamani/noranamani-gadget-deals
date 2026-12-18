@@ -256,6 +256,33 @@ def free_tool_schema(site: dict, active_page: str, canonical_file: str,
     return '<script type="application/ld+json">' + payload + '</script>'
 
 
+def selector_entry(site, category, *, from_comparison=False):
+    """Offer only a category that survived the existing selector's eligibility checks."""
+    if category and category in site.get("_selector_categories", ()) and re.fullmatch(r"[a-z0-9-]+", category):
+        caption = "同じカテゴリ全体を予算で絞る" if from_comparison else "このカテゴリを予算で絞る"
+        scope = ("<p>比較中の出力・容量などの条件は引き継ぎません。候補の仕様を再確認してください。</p>"
+                 if from_comparison else "")
+        return (f'<p><a class="category-chip" data-guide="tool" href="product-selector.html#pick-{category}">'
+                f'{caption}</a></p>' + scope)
+    return ('<p><a class="category-chip" data-guide="tool" href="product-selector.html">'
+            'ガジェット選定・価格比較ツールを使う</a></p>')
+
+
+GUIDE_EVENTS = r"""
+document.addEventListener("click", function(event) {
+  if (!event.isTrusted || event.defaultPrevented || typeof window.gtag !== "function") return;
+  const link = event.target.closest("main a[data-guide]");
+  if (!link || !/^(?:product-selector\.html(?:#(?:pick-[a-z0-9-]+|from-planner))?|(?:charger-planner|sim-optimizer|category-[a-z0-9-]+|comparison-[a-z0-9-]+)\.html)$/.test(link.getAttribute("href"))) return;
+  try {
+    if (new URL(link.href).origin !== location.origin) return;
+    const type = link.dataset.guide;
+    if (!["tool", "comparison", "category"].includes(type)) return;
+    window.gtag("event", "gadget_navigation", {destination_type: type, transport_type: "beacon"});
+  } catch (_) { /* Internal links must work without analytics. */ }
+});
+"""
+
+
 def layout(site: dict, title: str, body: str, description: str = "",
            active_category_id: str = "", active_page: str = "",
            canonical_file: str = "", page_css: str = "") -> str:
@@ -287,21 +314,28 @@ def layout(site: dict, title: str, body: str, description: str = "",
     # Offer the existing tools beside the comparison task without adding tracking
     # parameters, changing product links, or exposing any user-entered values.
     if active_category_id or active_page in {"comparisons", "deals", "price-drops"} or canonical_file == "categories.html":
+        parent = site.get("_comparison_parents", {}).get(canonical_file)
+        hint = ""
+        if active_category_id == "usb-c-hub":
+            hint = ("<p><strong>映像が出ない場合</strong>　手元のPCの型番と使う端子を控え、"
+                    "PCとハブの説明書で映像出力の条件を照合してください。"
+                    "設定や接続先の見直しで映れば、買い替えは不要です。</p>")
         tools = (
             '<nav class="guide-box" aria-label="無料比較ツールへの案内">'
             '<h2>条件を指定して商品を探す</h2>'
+            f'{hint}'
             '<p>予算上限・最低レビュー件数・比較スコアで掲載候補を絞り込めます。'
             f'各カテゴリの比較可能な商品を最大{MAX_PER_CATEGORY}件掲載する無料ツールです。</p>'
-            '<p><a class="category-chip" href="product-selector.html">ガジェット選定・価格比較ツールを使う</a></p>'
+            + selector_entry(site, parent or active_category_id, from_comparison=bool(parent))
         )
         if active_category_id in {"usb-charger", "usb-c-cable"} or canonical_file in {
                 "comparison-usb-charger-65w.html", "comparison-usb-charger-100w.html"}:
             tools += ('<p>パソコンとスマホを一緒に充電する方へ。合計と各ポートの配分を確認できます。</p>'
-                      '<p><a class="category-chip" href="charger-planner.html">必要なワット数を計算する</a></p>')
+                      '<p><a class="category-chip" data-guide="tool" href="charger-planner.html">必要なワット数を計算する</a></p>')
         if active_category_id == "mobile-router":
             tools += (
                 '<p>回線契約の料金も見直す場合は、現在の契約と乗り換え候補の初年度総額を比較できます。</p>'
-                '<p><a class="category-chip" href="sim-optimizer.html">家族の通信費・格安SIM見直し診断</a></p>'
+                '<p><a class="category-chip" data-guide="tool" href="sim-optimizer.html">家族の通信費・格安SIM見直し診断</a></p>'
             )
         tools += '</nav>'
         body = body.replace("</section>", "</section>" + tools, 1) if "</section>" in body else body + tools
@@ -343,7 +377,10 @@ def layout(site: dict, title: str, body: str, description: str = "",
     power_attr = ' class="active" aria-current="page"' if active_page == "charger-planner" else ""
     power_nav = (f'<a{power_attr} href="charger-planner.html">充電器の出力計算</a>'
                  if site.get("_planner_built") else "")
+    if active_page == "home" and 'id="choose-by-need"' in body:
+        page_css += NEED_STYLE
     css_tag = f"<style>{page_css}</style>" if page_css else ""
+    guide_events = GUIDE_EVENTS if analytics_tag and 'data-guide="' in body else ""
     # Keep the reviewed <main> and campaign insertion point intact. Jump past
     # both navigation blocks to the visible heading with native focus.
     skip = ""
@@ -377,7 +414,7 @@ def layout(site: dict, title: str, body: str, description: str = "",
 <div class="site-shell">{sidebar}<main class="main-content">{body}</main></div>
 <footer><div class="wrap"><p>このサイトには楽天アフィリエイトのリンクが含まれます。価格・在庫等は取得時点の情報です。購入前に販売ページをご確認ください。</p><p><a href="privacy.html">運営・プライバシー</a> ・ Supported by Rakuten Developers</p></div></footer>
 <script>
-document.addEventListener("click", function(event) {{
+{guide_events}document.addEventListener("click", function(event) {{
   const link = event.target.closest("a[data-affiliate-code]");
   if (!link || typeof window.gtag !== "function") return;
   try {{
@@ -420,14 +457,52 @@ document.addEventListener("click", function(event) {{
     return markup
 
 
+NEED_STYLE = """
+.need-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:14px;margin-bottom:20px}
+.need-grid article{display:flex;flex-direction:column;align-items:flex-start;background:white;border:1px solid var(--line);
+border-radius:16px;padding:18px;min-width:0;overflow-wrap:anywhere}
+.need-grid h3{font-size:1.07rem;line-height:1.55;margin:0}
+.need-grid p{font-size:.94rem;line-height:1.75;margin:10px 0 14px;flex:1;color:#344054}
+.need-grid a{display:inline-flex;align-items:center;min-height:44px;padding:8px 12px;background:var(--soft);
+color:#10598f;border-radius:10px;font-size:.92rem;font-weight:700}
+.need-grid a:focus-visible,.need-grid a:hover{outline:2px solid var(--accent);text-decoration:underline}
+@media(max-width:900px){.need-grid a{scroll-margin-top:148px}}
+"""
+
+
+def home_choices(categories):
+    """Guidance for existing destinations only. No new article, offer, or model claim."""
+    cards = [
+        ("家族のスマホ代を見直したい",
+         "まず普段の月と多い月の通信量を確認。今の契約も含め、乗り換え費用を足した初年度の総額を比べます。",
+         "sim-optimizer", "tool", "家族の通信費を試算する"),
+        ("充電器は何W必要？",
+         "一緒に充電する機器だけを選び、合計とポートごとの配分を確認。手持ちで足りるか先に調べられます。",
+         "charger-planner", "tool", "必要な出力を計算する"),
+    ]
+    if "usb-c-hub" in categories:
+        cards.append(("ハブを買う前に確認したい",
+                      "画面をつなぐなら、PCの型番と使う端子を説明書で確認。必要な映像出力と端子数を決めてから比べます。",
+                      "category-usb-c-hub", "category", "USB-Cハブを比較する"))
+    else:
+        cards.append(("予算内で探したい", "候補の価格とレビュー件数を比べ、必要な条件で絞り込めます。",
+                      "product-selector", "tool", "条件で商品を探す"))
+    content = "".join(
+        f'<article><h3>{title}</h3><p>{hint}</p><a data-guide="{kind}" href="{page}.html">{action} →</a></article>'
+        for title, hint, page, kind, action in cards)
+    return ('<section aria-labelledby="choose-by-need"><div class="section-head">'
+            '<h2 id="choose-by-need">悩みから探す</h2><a data-guide="tool" href="product-selector.html">'
+            '予算で絞り込む</a></div><div class="need-grid">' + content + '</div></section>')
+
+
 def home_quick_tools() -> str:
     """Shortcuts for a complete build. Archived two-tool bundles do not call this."""
     return (
         '<nav class="home-tools" aria-label="やりたいことから選ぶ">'
-        '<a href="product-selector.html">予算で絞り込む</a>'
-        '<a href="charger-planner.html">充電器のW数を計算</a>'
+        '<a data-guide="tool" href="product-selector.html">予算で絞り込む</a>'
+        '<a data-guide="tool" href="charger-planner.html">充電器のW数を計算</a>'
         '<a href="price-drops.html">値下がりを見る</a>'
-        '<a href="sim-optimizer.html">通信費を比べる</a>'
+        '<a data-guide="tool" href="sim-optimizer.html">通信費を比べる</a>'
         '</nav>'
     )
 
@@ -517,24 +592,13 @@ def main() -> None:
                  '<div class="section-head"><h2>比較したい商品を探す</h2>'
                  '<a href="categories.html">カテゴリ一覧</a></div>'
                  '<div class="category-chip-row">' + quick_links + '</div></nav>') if quick_links else ""
-    sections = [hero, quick_nav, (
-        '<section class="sim-tools-home"><div class="category-nav-card">'
-        '<p class="eyebrow">FREE TOOL / 通信費見直し</p>'
-        '<h2><a href="sim-optimizer.html">家族の通信費・格安SIM見直し診断</a></h2>'
-        '<p>現在の通信費と乗り換え候補を入力し、月額・初年度総額を比較。'
-        '通信会社の未確認料金は表示せず、入力内容は端末内だけで計算します。</p>'
-        '<a class="cta" href="sim-optimizer.html">無料で料金を比較する</a>'
-        '</div></section>'
-    )]
-    sections.append(
-        '<section class="product-selector-home"><div class="category-nav-card">'
-        '<p class="eyebrow">FREE TOOL / 商品選び</p>'
-        '<h2><a href="product-selector.html">ガジェット選定・価格比較ツール</a></h2>'
-        '<p>予算、レビュー件数、価格と比較スコアで、掲載商品をすばやく比較できます。</p>'
-        '<a class="cta" href="product-selector.html">条件で商品を探す</a>'
-        '<p><a href="charger-planner.html">USB-C充電器は何W必要？ 同時充電の合計と配分を計算する →</a></p>'
-        '</div></section>'
-    )
+    sections = [hero, home_choices(category_by_id), quick_nav]
+    site["_comparison_parents"] = {
+        comparison_filename(row["spec"]["id"]): row["parent"]["id"] for row in comparison_pages
+    }
+    selector = selector_page(products, display_clock, product_card,
+                             comparisons=[row["spec"] for row in comparison_pages])
+    site["_selector_categories"] = {k for k in category_by_id if f'<option value="{k}">' in selector}
     if price_drop_items:
         top_drop_cards = ''.join(product_card(item, placement='home-price-drop') for item in price_drop_items[:3])
         sections.append(f'''<section class="price-drop-home"><div class="section-head"><div><p class="eyebrow">価格履歴ベース</p><h2>今日の値下がりTOP</h2></div><a href="price-drops.html">値下がりランキングを見る</a></div><div class="grid">{top_drop_cards}</div></section>''')
@@ -746,11 +810,14 @@ def main() -> None:
     privacy_body = '''<section class="hero compact"><h1>運営・プライバシー</h1></section><section class="prose"><h2>運営</h2><p>noranamani が、ガジェット選びの比較材料を提供する目的で運営しています。</p><h2>広告について</h2><p>当サイトは楽天アフィリエイトを利用しています。リンク経由の購入により運営者が紹介料を受け取る場合があります。</p><h2>データについて</h2><p>価格、レビュー、送料等は更新時点の楽天市場APIデータです。店舗の商品名にあるセール文言やクーポン条件は未検証です。正確な最新情報は販売ページをご確認ください。</p><h2>アクセス計測について</h2><p>当サイトはGoogle Analytics 4（GA4）を利用して、ページ閲覧数、楽天アフィリエイトリンクへのクリック、無料ツールが実際に操作されたかを計測しています。無料ツールの利用イベントはページごとに初回操作時だけ送信し、入力した通信量・料金・予算・絞り込み条件などの値は送信しません。GA4により、Cookieや端末・アクセス状況に関する情報がGoogleに送信されることがあります。サイト独自のクリックイベントでは商品コード・カテゴリ・掲載位置を送信しますが、楽天のアフィリエイトURL全文や購入内容を送信しません。GA4だけでは楽天での購入完了や成果報酬を把握できません。</p><p>詳細は<a href="https://policies.google.com/privacy?hl=ja" rel="noopener" target="_blank">Googleのプライバシーポリシー</a>をご確認ください。</p></section>'''
     privacy_body += ('<section class="prose"><h2>充電器の出力計算</h2><p>入力したW数、余裕率と計算結果は'
                      '端末内だけで処理します。計算機能を使ったことだけをページごとに一度集計します。</p></section>')
+    privacy_body += ('<section class="prose"><h2>サイト内の移動</h2><p>悩み別の案内や比較ツールのリンクから、'
+                     'ツール・カテゴリ・条件別比較のどこへ移動したかをGA4で集計します。'
+                     'このイベントにフォームの入力値やリンク先のURLは含めません。'
+                     'サイト内の移動や広告のクリックは購入・契約の成立を示しません。</p></section>')
     (DOCS / "privacy.html").write_text(layout(site, "運営・プライバシー", privacy_body,
         "ガジェット比較サイトの運営方針、楽天アフィリエイトの利用、アクセス解析と無料ツールの入力情報の扱いについてご案内します。",
         canonical_file="privacy.html"), encoding="utf-8")
 
-    selector = selector_page(products, display_clock, product_card)
     (DOCS / charger_planner.FILENAME).write_text(
         layout(site, charger_planner.TITLE,
                charger_planner.planner_page(
