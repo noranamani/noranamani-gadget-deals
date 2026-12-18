@@ -84,8 +84,15 @@ class BuildAnalyticsTests(unittest.TestCase):
                          (docs / "categories.html").read_text(),
                          (docs / "price-drops.html").read_text()):
                 self.assertEqual(page.count(marker), 1)
-                self.assertIn('href="product-selector.html">ガジェット選定・価格比較ツールを使う', page)
                 self.assertLess(page.index(marker), page.index("</main>"))
+            for page, key in ((usb, "usb-charger"), (router, "mobile-router"), (wireless, "wireless-charger")):
+                self.assertIn(f'href="product-selector.html#pick-{key}">このカテゴリを予算で絞る', page)
+                self.assertIn(f'<option value="{key}">', selector)
+                self.assertIn(f'id="pick-{key}"', selector)
+            for page in (deal, (docs / "comparisons.html").read_text(),
+                         (docs / "categories.html").read_text(), (docs / "price-drops.html").read_text()):
+                self.assertIn('href="product-selector.html">ガジェット選定・価格比較ツールを使う', page)
+                self.assertNotIn('href="product-selector.html#pick-', page)
             self.assertIn('href="sim-optimizer.html">家族の通信費・格安SIM見直し診断', router)
             self.assertNotIn('href="sim-optimizer.html">家族の通信費・格安SIM見直し診断', usb)
             for page in (index, sim, selector):

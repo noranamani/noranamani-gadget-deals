@@ -150,16 +150,16 @@ def planner_page(categories: set[str], comparisons: set[str], *, charger_offers=
         for n in range(1, 5)
     )
     choices = "".join(
-        f'<a hidden class="power-link" data-watt-class="{w}" href="comparison-usb-charger-{w}w.html">'
+        f'<a hidden class="power-link" data-guide="comparison" data-watt-class="{w}" href="comparison-usb-charger-{w}w.html">'
         f'{w}Wクラスの価格と条件を見る →</a>'
         for w in (65, 100) if f"usb-charger-{w}w" in comparisons
     )
     if "usb-charger" in categories:
-        choices += '<a class="power-link" href="category-usb-charger.html">USB-C充電器の一覧で比較する →</a>'
+        choices += '<a class="power-link" data-guide="category" href="category-usb-charger.html">USB-C充電器の一覧で比較する →</a>'
     if charger_offers and "usb-charger" in categories:
-        choices += '<a class="power-link" href="product-selector.html#from-planner">USB-C充電器を予算とレビュー件数で絞る →</a>'
+        choices += '<a class="power-link" data-guide="tool" href="product-selector.html#from-planner">USB-C充電器を予算とレビュー件数で絞る →</a>'
     else:
-        choices += '<a class="power-link" href="product-selector.html">全カテゴリから予算とレビュー件数で絞る →</a>'
+        choices += '<a class="power-link" data-guide="tool" href="product-selector.html">全カテゴリから予算とレビュー件数で絞る →</a>'
     return f"""
 <article class="power">
  <p class="eyebrow">無料ツール　／　充電器選び</p>
