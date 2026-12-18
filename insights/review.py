@@ -107,7 +107,7 @@ def validate(key, card, titles, today):
         raise ValueError("unreviewed-input")
 
 
-def rank(now, feed, queries, cards, titles, prior):
+def rank(now, feed, queries, cards, titles, prior, manual=()):
     """A score orders the review queue. It is neither a prediction nor a publishing permission."""
     hits = recent_hits(feed, now)
     today = now.date()
@@ -120,7 +120,7 @@ def rank(now, feed, queries, cards, titles, prior):
             reasons.append("根拠未登録・期限外")
         row = queries["topics"].get(key) if recent else None
         observed = [h for h in hits if h["topic"] == key]
-        if (any(h["risk"] for h in observed) or (recent and key in queries["manual"])):
+        if (key in manual or any(h["risk"] for h in observed) or (recent and key in queries["manual"])):
             reasons.append("今回の関連語に安全審査が必要")
         if key in prior:
             reasons.append("下書き作成済み。改訂審査へ")
