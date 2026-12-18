@@ -321,6 +321,71 @@ class Measurement(unittest.TestCase):
             with self.assertRaises(ValueError):
                 measure.page_rows(StringIO(MEASURES + span + row), TITLES, TODAY)
 
+    def test_old_and_current_paths_keep_their_own_metrics(self):
+        span = "2026-11-20,2026-12-17,"
+        data = MEASURES
+        for path in ("/", "/index.html", "/noranamani-gadget-deals", "/noranamani-gadget-deals/",
+                     "/noranamani-gadget-deals/index.html", "/sim-optimizer", "/noranamani-gadget-deals/sim-optimizer.html"):
+            data += span + path + ",unknown,activeUsers,1\n"
+        data += span + topics.SITE + "/sim-optimizer,unknown,affiliate_click,0\n"
+        data += span + "/noranamani-gadget-deals/sim-optimizer.html,unknown,affiliate_click,1\n"
+        data += span + "property,unknown,activeUsers,2\n"
+        rows = measure.page_rows(StringIO(data), {**TITLES, "index": "Home"}, TODAY)
+        self.assertEqual(len(rows), 8)
+        self.assertEqual(sum(r["page"] == "index" for r in rows), 5)
+        by_path = {r["observedPath"]: r for r in rows}
+        self.assertEqual(by_path[None]["metrics"], {"activeUsers": 2})
+        self.assertEqual(by_path["/sim-optimizer"]["metrics"]["affiliate_click"], 0)
+        old = by_path["/noranamani-gadget-deals/sim-optimizer.html"]
+        self.assertEqual((old["pathFamily"], old["metrics"]["affiliate_click"]), ("legacy-path", 1))
+        self.assertIn("ホスト名", old["review"])
+
+    def test_one_property_total_per_window_never_imputes_pages(self):
+        data = MEASURES
+        for start in ("2026-09-19", "2026-11-20"):
+            data += start + ",2026-12-17,property,unknown,directSessions,8\n"
+            data += start + ",2026-12-17,property,unknown,noteSessions,\n"
+            data += start + ",2026-12-17,property,unknown,legacyReferralSessions,3\n"
+            data += start + ",2026-12-17,property,unknown,product_selector_used,2\n"
+            data += start + ",2026-12-17,/sim-optimizer,unknown,views,3\n"
+        rows = measure.page_rows(StringIO(data), TITLES, TODAY)
+        self.assertEqual(len(rows), 4)
+        for row in rows:
+            if row["page"] == "property":
+                self.assertIsNone(row["metrics"]["noteSessions"])
+                self.assertEqual(row["metrics"]["directSessions"], 8)
+                self.assertIsNone(row["observedPath"])
+            else:
+                self.assertEqual(row["metrics"], {"views": 3})
+        with self.assertRaises(ValueError):
+            measure.page_rows(StringIO(data + "2026-11-20,2026-12-17,property,unknown,directSessions,9\n"), TITLES, TODAY)
+
+    def test_legacy_window_is_not_history_for_the_new_path(self):
+        data = MEASURES
+        for n in range(4):
+            offset = timedelta(days=7 * n)
+            prefix = "/noranamani-gadget-deals" if n >= 2 else ""
+            data += f"{START - offset},{END - offset},{prefix}/sim-optimizer,unknown,views,3\n"
+        groups = measure.page_rows(StringIO(data), TITLES, TODAY)
+        self.assertEqual([row["consecutiveWeeks"] for row in groups], [1, 2, 1, 2])
+
+    def test_only_allowlisted_routes_without_identifiers_or_sales(self):
+        span = "2026-11-20,2026-12-17,"
+        for path in ("/noranamani-gadget-deals-other/", "//sim-optimizer", "/.html",
+                     "/noranamani-gadget-deals/%2fsim-optimizer", "/noranamani-gadget-deals/../sim-optimizer",
+                     "/noranamani-gadget-deals/other.html", "/noranamani-gadget-deals//sim-optimizer",
+                     "/noranamani-gadget-deals/sim-optimizer.html?secret", "/sim-optimizer#personal",
+                     topics.SITE + ".invalid/sim-optimizer", topics.SITE + "@example.org/sim-optimizer"):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                measure.page_rows(StringIO(MEASURES + span + path + ",unknown,views,1"), TITLES, TODAY)
+        for invalid in ("property,rakuten,confirmedYen,8", "property,unknown,orders,1",
+                        "property,unknown,landingSessions,8", "/sim-optimizer,unknown,directSessions,8",
+                        "/noranamani-gadget-deals/sim-optimizer.html,rakuten,orders,1"):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                measure.page_rows(StringIO(MEASURES + span + invalid), TITLES, TODAY)
+        with self.assertRaises(ValueError):
+            measure.page_rows(StringIO(MEASURES + "20261120,2026-12-17,property,unknown,sessions,1"), TITLES, TODAY)
+
     def test_four_week_review_is_advisory_and_not_a_projection(self):
         data = MEASURES
         for n in range(4):
