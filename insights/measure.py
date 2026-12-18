@@ -14,6 +14,10 @@ METRICS = {
     "商品選定ツール利用": "product_selector_used", "充電器の出力計算": "charger_planner_used",
 }
 PATH_METRICS = set(METRICS.values()) | {"landingSessions", "gadget_navigation", "organicSessions"}
+PROPERTY_METRICS = set(METRICS.values()) | {
+    "gadget_navigation", "organicSessions", "directSessions", "legacyReferralSessions", "engagedSessions",
+}
+LEGACY_ROOT = "/noranamani-gadget-deals"
 # Optional, separated by official attribution dimension. Not allocated from GA clicks.
 RAKUTEN = {"rakutenClicks", "orders", "pending", "cancelled", "confirmedYen"}
 
@@ -60,6 +64,23 @@ def weekly(stream, today):
             "ownerFilter": "unknown", "attribution": "site-totals-only"}
 
 
+def observed_page(value, titles):
+    """Retain GA's path dimension. A path alone does not prove which host served a view."""
+    path = value.removeprefix(SITE)
+    if path == LEGACY_ROOT or path.startswith(LEGACY_ROOT + "/"):
+        relative = path[len(LEGACY_ROOT):] or "/"
+        family = "legacy-path"
+    else:
+        relative = path
+        family = "root-path"
+    if relative != "/" and not re.fullmatch(r"/[a-z0-9-]+(?:\.html)?", relative):
+        raise ValueError("bad path")
+    page = relative[1:].removesuffix(".html") or "index"
+    if page not in titles:
+        raise ValueError("unknown page")
+    return page, path, family
+
+
 def page_rows(stream, titles, today):
     """Normalized GA4, GSC or official Rakuten aggregates. No raw search terms, IDs, query strings or payments."""
     reader = csv.reader(stream, strict=True)
@@ -72,8 +93,10 @@ def page_rows(stream, titles, today):
             raise ValueError("measurement-shape")
         first, last, page, audience, metric, value = row
         start, end = date.fromisoformat(first), date.fromisoformat(last)
-        if (end - start).days not in (6, 27, 89) or end >= today:
+        if ((end - start).days not in (6, 27, 89) or end >= today
+                or (first, last) != (str(start), str(end))):
             raise ValueError("measurement-period")
+        path, family = None, None
         if metric in RAKUTEN:
             if audience != "rakuten" or not (page in {"account", "site", "note"} or
                                               re.fullmatch(r"id-mapped/[a-z0-9-]+", page)):
@@ -81,26 +104,26 @@ def page_rows(stream, titles, today):
             if page.startswith("id-mapped/") and page[10:] not in titles:
                 raise ValueError("unknown mapping")
         else:
-            if audience not in ("unknown", "owner-excluded", "owner") or metric not in PATH_METRICS:
+            allowed = PROPERTY_METRICS if page == "property" else PATH_METRICS
+            if audience not in ("unknown", "owner-excluded", "owner") or metric not in allowed:
                 raise ValueError("scope")
-            path = page.removeprefix(SITE)
-            if not re.fullmatch(r"/[a-z0-9-]*(?:\.html)?", path):
-                raise ValueError("bad path")
-            page = path[1:].removesuffix(".html") or "index"
-            if page not in titles:
-                raise ValueError("unknown page")
-        group = table.setdefault((first, last, page, audience), {})
+            if page != "property":
+                page, path, family = observed_page(page, titles)
+        # Never reconstruct uniques by adding aliases, pages, audiences or overlapping periods.
+        key = (page, audience, path or "", family)
+        group = table.setdefault((first, last, key), {})
         v = integer(value) if value else None
         if metric in group and group[metric] != v:
             raise ValueError("duplicate metric")
         group[metric] = v
-        periods.setdefault((page, audience), set()).add((start, end))
+        periods.setdefault(key, set()).add((start, end))
     results = []
-    for (first, last, page, audience), values in sorted(table.items()):
+    for (first, last, key), values in sorted(table.items()):
+        page, audience, path, family = key
         start, end = date.fromisoformat(first), date.fromisoformat(last)
         stamp = (start, end)
         length = 0
-        while stamp in periods[page, audience] and (stamp[1] - stamp[0]).days == 6 and length < 8:
+        while stamp in periods[key] and (stamp[1] - stamp[0]).days == 6 and length < 8:
             length += 1
             stamp = stamp[0] - timedelta(days=7), stamp[1] - timedelta(days=7)
         message = "流入内訳を確認"
@@ -108,6 +131,8 @@ def page_rows(stream, titles, today):
             message = "注文と確定を別々に確認。クリックから収益は推定しない"
         elif audience == "owner":
             message = "運営確認を施策評価から除外"
+        elif family == "legacy-path":
+            message = "旧形式のパス。ホスト名と参照元を確認し、現行導線の成果と分ける"
         elif length < 4:
             message = "継続観測。28日・90日の値を週に分解しない"
         elif values.get("impressions") == 0:
@@ -117,5 +142,6 @@ def page_rows(stream, titles, today):
         elif audience == "owner-excluded" and values.get("views") and values.get("gadget_navigation") == 0:
             message = "計測実装と読後の移動先を点検"
         results.append({"start": first, "end": last, "page": page, "audience": audience, "metrics": values,
+                        "observedPath": path or None, "pathFamily": family,
                         "consecutiveWeeks": length, "review": message})
     return results
