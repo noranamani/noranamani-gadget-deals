@@ -7,6 +7,12 @@ are emitted only after a real user action (never on page initialization).
 import html
 
 SIM_STYLE = r"""
+.sim-before{margin:0 0 18px;border:1px solid #cddfed;border-radius:14px;background:#f3f8fc;color:#203c54}
+.sim-before summary{padding:12px 16px;cursor:pointer;font-weight:700;line-height:1.65}
+.sim-before summary:focus-visible{outline:3px solid var(--accent,#1264a3);border-radius:12px}
+.sim-before ol{margin:0 16px 16px 0;padding-left:2.4em;line-height:1.85}
+.sim-before li+li{margin-top:7px}
+@media(max-width:900px){.sim-before summary{scroll-margin-top:148px}}
 .sim-intro {max-width:78ch;margin:0 0 20px;color:var(--muted)}
 .sim-panel,.sim-result,.sim-line {background:var(--card,#fff);border:1px solid var(--line,#ddd);border-radius:16px;padding:20px;min-width:0}
 .sim-panel {margin:16px 0}
@@ -246,6 +252,14 @@ def sim_page(show_router=True):
         '<h1>家族の通信費・格安SIM見直し診断</h1>'
         '<p class="sim-intro">現在の料金と、公式情報で調べた乗り換え候補を入力すると、'
         '毎月の費用と初年度の総額を比較できます。6回線まで対応。</p></section>'
+        '<details class="sim-before"><summary>入力前に確認する3点　家族割・通信量の波・日数制の料金</summary>'
+        '<ol><li><strong>家族割</strong>　変更しない回線も含めて、割引が残るか確認します。'
+        '一部だけ乗り換えるなら、残る回線も変更後の料金で比較します。</li>'
+        '<li><strong>通信量の波</strong>　普段の月と多い月で2回試します。'
+        '通話、オプション、よく使う場所のエリア、対応端末も確認してください。</li>'
+        '<li><strong>日数制の料金</strong>　この診断の初年度は同じ月額を12回として計算します。'
+        '30日間などのプランは購入日と期限、使い切る日を確認し、実際の年間購入回数で別に比べます。'
+        '今の契約を続ける選択も残しましょう。</li></ol></details>'
         '<section class="sim-layout" id="sim-tool" aria-label="通信費見直し入力">'
         '<div class="sim-inputs">'
         '<section class="sim-panel"><h2>1. 比較する回線数</h2>'
@@ -287,7 +301,7 @@ def sim_page(show_router=True):
         '</aside></section>'
         + ('<section class="sim-related guide-box"><h2>通信環境に合う機器もチェック</h2>'
            '<p>SIMフリールーターの周波数・SIM形式・対応バンドは、使用する通信会社との適合を確認してください。</p>'
-           '<p><a class="cta" href="category-mobile-router.html">モバイルルーターの比較を見る</a></p>'
+           '<p><a class="cta" data-guide="category" href="category-mobile-router.html">モバイルルーターの比較を見る</a></p>'
            '<p class="sim-muted">製品比較ページには楽天アフィリエイトリンクが含まれます。</p>'
            '</section>' if show_router else '')
         + '<script>' + SIM_JS + '</script>'
