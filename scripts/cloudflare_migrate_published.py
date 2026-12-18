@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import cloudflare_preview as cf
+from affiliate_continuity import DECEMBER_MODE
 from pipeline_common import PipelineError, load_json, timestamp
 from publication_pipeline import verify_bundle
 
@@ -26,6 +27,9 @@ def migrate(root, historical, bundle, output, previous, now):
     if checked["sourceCommit"] != SOURCE or checked.get("purpose") != "site":
         raise PipelineError("MIGRATION_ARTIFACT_WRONG_SOURCE")
     status = load_json(historical / "data/collection-status.json")
+    # This fixed, pre-notice source can never contain a December 15 consent.
+    if status.get('affiliateVerificationMode') == DECEMBER_MODE:
+        raise PipelineError('MIGRATION_NEWER_CONSENT_FORBIDDEN')
     if timestamp(status["affiliateVerificationExpiresAt"]) <= now:
         raise PipelineError("AFFILIATE_CONFIRMATION_REQUIRED")
     cfg = cf.config(root)

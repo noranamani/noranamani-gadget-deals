@@ -29,6 +29,12 @@ class PublishedMigrationTests(unittest.TestCase):
                 m.migrate(root, old, bundle, output, previous, now)
                 verify.assert_called_once_with(bundle, prepared)
                 prepare.assert_called_once_with(old, bundle, output, previous, m.SOURCE, prepared)
+                write_json(old / "data/collection-status.json", {
+                    "affiliateVerificationMode": m.DECEMBER_MODE,
+                    "affiliateVerificationExpiresAt": "2027-01-06T15:00:00+00:00"})
+                with self.assertRaisesRegex(PipelineError, "MIGRATION_NEWER_CONSENT_FORBIDDEN"):
+                    m.migrate(root, old, bundle, output, previous, now)
+                self.assertEqual(prepare.call_count, 1)
                 write_json(old / "data/collection-status.json", {"affiliateVerificationExpiresAt": now.isoformat()})
                 with self.assertRaisesRegex(PipelineError, "AFFILIATE_CONFIRMATION_REQUIRED"):
                     m.migrate(root, old, bundle, output, previous, now)

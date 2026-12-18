@@ -11,8 +11,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from collection_pipeline import validate_queries
-from windows_credentials import (FOLLOWUP_MODE, FOLLOWUP_START, FOLLOWUP_END,
-                                 FOLLOWUP_ORIGINAL_EXPIRY, MAINTENANCE_ABSOLUTE_END)
+from affiliate_continuity import validate_continuity
 from git_pipeline import GitRepository, valid_sha
 from note_provenance import make_manifest as make_note_manifest, validate_existing as validate_existing_note
 from pipeline_common import (JST, PipelineError, digest, load_json, read_bytes, sha256,
@@ -45,31 +44,7 @@ def validate_collection(root: Path, now: datetime, *, max_age_hours: int = 3) ->
     if accepted_until <= now:
         raise PipelineError('AFFILIATE_CONFIRMATION_REQUIRED')
     collected = timestamp(products.get('updatedAt'))
-    mode = status.get('affiliateVerificationMode')
-    if mode == FOLLOWUP_MODE:
-        original_expiry = timestamp(status.get('affiliateOriginalProofExpiresAt'))
-        prior_authorized = timestamp(status.get('affiliatePriorContinuityAuthorizedAt'))
-        authorized_at = timestamp(status.get('affiliateContinuityAuthorizedAt'))
-        if not (original_expiry == FOLLOWUP_ORIGINAL_EXPIRY
-                and original_expiry - timedelta(days=30) <= prior_authorized <= authorized_at
-                and FOLLOWUP_START <= authorized_at < MAINTENANCE_ABSOLUTE_END
-                and accepted_until == FOLLOWUP_END
-                and authorized_at <= collected < accepted_until):
-            raise PipelineError('AFFILIATE_MAINTENANCE_WINDOW_INVALID')
-    elif mode is not None:
-        if mode != 'maintenance_continuity':
-            raise PipelineError('AFFILIATE_MAINTENANCE_MODE_INVALID')
-        original_expiry = timestamp(status.get('affiliateOriginalProofExpiresAt'))
-        authorized_at = timestamp(status.get('affiliateContinuityAuthorizedAt'))
-        # The cloud has no private Windows proof, so it enforces the public
-        # maximum window and exact meaning of the continuation metadata.
-        if not (original_expiry - timedelta(days=30) <= authorized_at
-                < original_expiry + timedelta(days=7)
-                and accepted_until == original_expiry + timedelta(days=7)
-                and accepted_until <= datetime(2026, 11, 27, 5, 37, 21, 374999, tzinfo=timezone.utc)
-                and original_expiry <= collected < accepted_until
-                and authorized_at <= collected):
-            raise PipelineError('AFFILIATE_MAINTENANCE_WINDOW_INVALID')
+    validate_continuity(status, collected, accepted_until)
     today = now.astimezone(JST).date()
     if (collected.astimezone(JST).date() != today or collected > now or now - collected > timedelta(hours=max_age_hours)
             or (collected.astimezone(JST).hour, collected.astimezone(JST).minute) < (6, 10)):

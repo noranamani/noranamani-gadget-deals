@@ -5,4 +5,7 @@ __pycache__/
 *.log
 pipeline-local.json
 affiliate-proof.json
+affiliate-maintenance*.json
+affiliate-maintenance-20261215.used
+affiliate-maintenance-20261215.revoked
 pipeline-runtime/

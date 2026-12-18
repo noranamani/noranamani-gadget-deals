@@ -10,6 +10,13 @@ import os
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
+if __package__:
+    from .affiliate_continuity import validate_continuity
+    from .pipeline_common import PipelineError, parse_json, timestamp
+else:
+    from affiliate_continuity import validate_continuity
+    from pipeline_common import PipelineError, parse_json, timestamp
+
 
 def evaluate(document, now=None, warning_hours=72):
     now = now or datetime.now(timezone.utc)
@@ -27,6 +34,10 @@ def evaluate(document, now=None, warning_hours=72):
         if not verified:
             return {"state": "UNVERIFIED", "alert": True, "expiry": expiry.isoformat(),
                     "remaining_hours": round(remaining.total_seconds()/3600, 2)}
+        collected = timestamp(document.get('collectedAt')) if 'affiliateVerificationMode' in document else now
+        if collected > now:
+            raise ValueError('FUTURE_COLLECTION')
+        validate_continuity(document, collected, expiry)
         if remaining <= timedelta(0):
             state = "EXPIRED"
         elif remaining <= timedelta(hours=warning_hours):
@@ -35,7 +46,7 @@ def evaluate(document, now=None, warning_hours=72):
             state = "OK"
         return {"state": state, "alert": state != "OK", "expiry": expiry.isoformat(),
                 "remaining_hours": round(remaining.total_seconds()/3600, 2)}
-    except (KeyError, ValueError, TypeError, OverflowError):
+    except (PipelineError, KeyError, ValueError, TypeError, OverflowError):
         return {"state": "UNVERIFIABLE", "alert": True,
                 "expiry": None, "remaining_hours": None}
 
@@ -48,9 +59,9 @@ def main():
     if not (1 <= args.warning_hours <= 168):
         parser.error("warning-hours must be 1..168")
     try:
-        data=json.loads(Path(args.file).read_text(encoding="utf-8"))
+        data=parse_json(Path(args.file).read_bytes())
         result=evaluate(data,warning_hours=args.warning_hours)
-    except (OSError,ValueError,TypeError):
+    except (PipelineError,OSError,ValueError,TypeError):
         result={"state":"UNVERIFIABLE","alert":True,
                 "expiry":None,"remaining_hours":None}
     print("AFFILIATE_CONTINUITY_OBSERVATION "+json.dumps(result,ensure_ascii=False,sort_keys=True))
