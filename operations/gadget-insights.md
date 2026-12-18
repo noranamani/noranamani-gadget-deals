@@ -12,14 +12,18 @@ $S = 'D:\VerifiedSite'
 python -B -m insights init --workspace $W
 python -B -m insights audit --site $S
 python -B -m insights daily --workspace $W
+python -B -m insights bulletins --workspace $W
 python -B -m insights weekly --workspace $W --site $S
 python -B -m insights verify --workspace $W --site $S
 ```
 
 - 初期化後に所有者の非公開の inputs を所定の場所に戻す。下書き材料のないクローンは採点だけが可能で、0件が正常。verify は原稿がないと停止する。
 - 週次の初期値は採点のみ。候補が十分なときだけ weekly に `--limit 1` または `--limit 2` を付ける。各テーマにつきサイト HTML と note Markdown を一組として数える。同じ領域の全週を照合し、重複テーマを再生成しない。既存稿は再審査へ送る。原稿を失った場合はレビュー履歴も含めてバックアップから復元する。別フォルダーの初期化で上限や停止を解除しない。
-- 登録前の運用案は昼の daily、週1回の weekly と measure。06時から08時までは商品処理優先で3コマンドを停止。自動開始・認証・通信の再試行・API購入なし。手元の明示実行だけで試験。ロックが残る場合は先に同時起動や中断を調べる。商品処理やクラウド編集にはこのロックを共有しない。
-- daily だけが外部に接続する。[Google トレンド 日本の急上昇](https://trends.google.com/trending/rss?geo=JP) を1日1回、最大512 KiB、タイムアウト12秒で取得。リダイレクトを拒否し、提供があれば条件付きGETを使う。[公式の書き出し方法](https://support.google.com/trends/answer/3076011?hl=ja) と [出典表示](https://support.google.com/trends/answer/4365538?hl=ja) を参照。失敗日は欠測、翌日に再取得。日をまたぐ失敗時に前の情報を再利用して当日分と扱わない。304でも元の発表時刻から48時間以上の事象は採点しない。
+- 登録前の運用案は昼の daily と任意の bulletins、週1回の weekly と measure。06時から08時までは商品処理優先でこの4コマンドを停止。自動開始・認証・通信の再試行・API購入なし。手元の明示実行だけで試験。ロックが残る場合は先に同時起動や中断を調べる。商品処理やクラウド編集にはこのロックを共有しない。
+- daily は [Google トレンド 日本の急上昇](https://trends.google.com/trending/rss?geo=JP) を1日1回、最大512 KiB、タイムアウト12秒で取得。リダイレクトを拒否し、提供があれば条件付きGETを使う。[公式の書き出し方法](https://support.google.com/trends/answer/3076011?hl=ja) と [出典表示](https://support.google.com/trends/answer/4365538?hl=ja) を参照。失敗日は欠測、翌日に再取得。日をまたぐ失敗時に前の情報を再利用して当日分と扱わない。304でも元の発表時刻から48時間以上の事象は採点しない。
+- 2026年12月18日の[技術カテゴリ](https://trends.google.co.jp/trending?geo=JP&hl=ja&category=18)からの公式RSS出力は日本全体の指定のみだった。未案内のパラメータや画面巡回は使わない。週次集計では今日を含む7日間の出現日・関連する症状・欠測を分ける。過去の出現で今日の点数を水増ししない。安全上の懸念は審査対象に残す。通信障害の検索は回線契約の需要から除外し、公式の状況を別途確認する。
+- bulletins は[ドコモ公式のRSSリーダー向け配信](https://www.docomo.ne.jp/info/rss/index.html)から製品、サポート、重要情報、報道発表の4系統をそれぞれ1日1回、最大128 KiB、タイムアウト12秒で取得。追加の通信はこのコマンドのみ。全5系統の上限は計1 MiB/日。取得失敗、未実行、対象なしは別。成功した系統だけで非公開の週次確認表を作る。[利用条件](https://www.docomo.ne.jp/utility/term/)に従い、自動的にリンク先を開かず、内容を転用・再配信しない。
+- 公式告知のうち過去30日内の許可した公開URL、配信日時、型番候補、分類を確認用に残す。日付やリンクが不明な項目は除外。同じ参照先を統合し、同日・同型番の新製品告知も一つにまとめて複数の参照先を残す。発表日、発売日、障害発生日を区別する。更新・障害・不具合は人が確認。告知は悩む人数・検索需要・解決根拠のいずれにも加算せず、障害の発生中・解消済みを判定しない。
 - observations は日別に保持し、元の見出し、本文、投稿者、検索語、画像、リンク先のニュースは保存しない。製品・型番は辞書にあるものだけ。重複を統合し、連日の出入りで把握する。日本全体の短いサンプルであり、検索数・人気順・悩む人数は測れない。メーカー発表は日付と出典を手動照合した別枠。条件が確認できないSNSや外部FAQを自動巡回しない。Trends API は[アルファ](https://developers.google.com/search/apis/trends?hl=ja)で利用権未確認。
 - reports は観測と判定の作業用集計。reviews の原稿置換は行わない。終了値は成功0、入力等の停止1、RSS欠測2、保存原稿の要再審査3。停止中も既存の公開・価格更新・noteには影響しない。
 

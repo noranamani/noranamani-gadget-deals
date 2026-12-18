@@ -1,16 +1,17 @@
 """Exclusive private state. No access to the price, publication or weekly note ledgers."""
 from contextlib import contextmanager
-from datetime import timedelta
+from datetime import datetime, timedelta
 import json
 import os
 from pathlib import Path
 import re
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 
+from .bulletins import WINDOW, consolidate, read_feed
 from .render import render
 from .review import rank
-from .signals import change, fetch, observe
-from .topics import ANNOUNCEMENTS, CHECKED, POINTERS, SOURCES, TOPICS
+from .signals import FEEDS, JST, change, fetch, observe, recent_hits
+from .topics import ANNOUNCEMENTS, CHECKED, POINTERS, RSS, SOURCES, TOPICS
 
 MARKER = ".gadget-review-v1"
 FOLDERS = ("inputs", "observations", "reviews", "reports")
@@ -94,6 +95,105 @@ def daily(root, now, reader=fetch):
     return sample, False
 
 
+def bulletins(root, now, reader=fetch):
+    """Optional official feeds have separate day caches, never used as solution evidence."""
+    day = now.date()
+    results, cached = {}, 0
+    for source in FEEDS:
+        base = root / "observations"
+        path = checked(base / f"{day}-{source}.json")
+        if path.exists():
+            cached += 1
+            try:
+                sample = json.loads(read(path))
+                if (sample["source"] != FEEDS[source] or sample["status"] not in {"ok", "unchanged", "unavailable"}
+                        or not isinstance(sample["facts"], list) or "items" not in sample):
+                    raise ValueError("invalid-bulletin-cache")
+                consolidate({source: sample})
+                results[source] = sample
+            except (ValueError, OSError, KeyError, TypeError, AttributeError):
+                # Preserve the original file for review and avoid another request on the same day.
+                results[source] = {"status": "unavailable", "items": None, "facts": []}
+            continue
+        yesterday = checked(base / f"{day - timedelta(days=1)}-{source}.json")
+        previous = None
+        if yesterday.exists():
+            try:
+                previous = json.loads(read(yesterday))
+            except (OSError, ValueError):
+                pass
+        result = read_feed(source, now, previous, reader)
+        save(path, result)
+        results[source] = result
+    return results, cached
+
+
+def weekly_signals(root, now):
+    """Historical leads, missing days and active issues stay separate from today's score."""
+    topics, devices, known, missing = {}, {}, [], []
+    manual, outages = set(), set()
+    today = None
+    for age in range(6, -1, -1):
+        day = now.date() - timedelta(days=age)
+        path = checked(root / "observations" / f"{day}.json")
+        sample = json.loads(read(path)) if path.exists() else None
+        if age == 0:
+            today = sample
+        if sample is None or sample["status"] == "unavailable":
+            missing.append(str(day))
+            continue
+        stamp = datetime.fromisoformat(sample["observed"])
+        if (sample["source"] != RSS or sample["status"] not in ("ok", "unchanged")
+                or stamp.astimezone(JST).date() != day or stamp > now):
+            raise ValueError("observation-date-or-source")
+        known.append(str(day))
+        for hit in recent_hits(sample, stamp):
+            if "通信障害" in hit["symptoms"]:
+                outages.add(str(day))
+            for model in hit["models"]:
+                devices.setdefault(model, set()).add(str(day))
+            key = hit["topic"]
+            if key is None:
+                continue
+            if hit["risk"]:
+                manual.add(key)
+            item = topics.setdefault(key, {"days": set(), "symptoms": set(), "problemDays": set()})
+            item["days"].add(str(day))
+            item["symptoms"].update(hit["symptoms"])
+            if hit["problem"] and not hit["risk"]:
+                item["problemDays"].add(str(day))
+    week = {"source": RSS, "observedDays": known, "missingDays": missing, "manual": sorted(manual),
+            "networkAlertsForReview": sorted(outages),
+            "models": {k: sorted(days) for k, days in devices.items()},
+            "topics": {k: {field: sorted(values) for field, values in item.items()}
+                       for k, item in topics.items()}}
+    return today, week
+
+
+def bulletin_review(root, now):
+    """Only today's official feed observations. Absence, corruption and an empty result differ."""
+    feeds, states = {}, {}
+    for key in FEEDS:
+        path = checked(root / "observations" / f"{now.date()}-{key}.json")
+        states[key] = "not-run"
+        if not path.exists():
+            continue
+        try:
+            sample = json.loads(read(path))
+            stamp = datetime.fromisoformat(sample["observed"])
+            if (stamp.astimezone(JST).date() != now.date() or stamp > now or sample["source"] != FEEDS[key]
+                    or sample["status"] not in {"ok", "unchanged", "unavailable"}):
+                raise ValueError("source-or-time")
+            sample["facts"] = [row for row in sample["facts"] if
+                               timedelta(minutes=-5) <= now - datetime.fromisoformat(row["published"]) < timedelta(days=WINDOW)]
+            consolidate({key: sample})
+            states[key] = sample["status"]
+            feeds[key] = sample
+        except (KeyError, ValueError, TypeError, OSError, AttributeError):
+            states[key] = "invalid"
+    return {"feeds": states, "items": consolidate(feeds), "evidenceForDrafts": False}
+
+
 def inputs(root):
     cards = {}
     for key in TOPICS:
@@ -145,13 +245,12 @@ def plan(root, now, titles, queries=None, delta=None, limit=0):
     year, number, _ = day.isocalendar()
     week = f"{year}-W{number:02}"
     folder = checked(root / "reviews" / f"{week}-review")
-    source = checked(root / "observations" / f"{day}.json")
-    feed = json.loads(read(source)) if source.exists() else None
+    feed, history = weekly_signals(root, now)
     saved, cards = inventory(root), inputs(root)
     room = min(limit, 2 - sum(p.parent == folder for p in saved.values()))
     if room < 0:
         raise ValueError("overspent")
-    scores = rank(now, feed, queries, cards, titles, saved)
+    scores = rank(now, feed, queries, cards, titles, saved, history["manual"])
     made = []
     for item in scores:
         if not item["eligible"] or len(made) >= room:
@@ -172,7 +271,8 @@ def plan(root, now, titles, queries=None, delta=None, limit=0):
                 "reviewPrompt": POINTERS[k][2] if r.valid(day) else None,
                 "reviewBefore": str(r.until), "valid": r.valid(day)} for k, r in SOURCES.items()}
     report = {"dateJST": str(day), "week": week, "order": ["需要の手掛かり", "根拠", "接点", "独自性"],
-              "trends": feed, "search": queries, "problemImpressionChange": delta, "candidates": scores,
+              "trends": feed, "pastSevenDays": history, "bulletins": bulletin_review(root, now),
+              "search": queries, "problemImpressionChange": delta, "candidates": scores,
               "references": refs, "news": [{"category": cat, "model": m, "announced": d,
                   "reason": why, "source": url, "checked": str(CHECKED)}
                   for cat, m, d, why, url in ANNOUNCEMENTS if day >= CHECKED],

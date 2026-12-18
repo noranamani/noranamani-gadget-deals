@@ -1,4 +1,4 @@
-"""python -m insights --help. Only 'daily' has a network call. No release or task registration."""
+"""python -m insights --help. Only daily and bulletins use the network. No release or task registration."""
 import argparse
 import csv
 from datetime import date, datetime, time, timedelta
@@ -11,17 +11,17 @@ import xml.etree.ElementTree as XML
 from .measure import page_rows, weekly
 from .signals import compare_queries, JST, read_queries
 from .sitecheck import audit
-from .workspace import daily, locked, plan, read, save, verify, workspace
+from .workspace import bulletins, daily, locked, plan, read, save, verify, workspace
 
 
 def parse():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("init", "daily", "audit", "weekly", "verify", "measure"):
+    for name in ("init", "daily", "bulletins", "audit", "weekly", "verify", "measure"):
         cmd = sub.add_parser(name, allow_abbrev=False)
         if name != "audit":
             cmd.add_argument("--workspace", type=Path, required=True)
-        if name not in ("daily", "init"):
+        if name not in ("daily", "bulletins", "init"):
             cmd.add_argument("--site", type=Path, required=True, help="verified, unpacked, read-only release")
         if name == "weekly":
             cmd.add_argument("--limit", type=int, choices=(0, 1, 2), default=0, help="0 scores only")
@@ -43,9 +43,9 @@ def load_csv(path):
 
 def run(args):
     now = datetime.now(JST)
-    if args.command in ("daily", "weekly", "measure") and time(6) <= now.time() < time(8):
+    if args.command in ("daily", "bulletins", "weekly", "measure") and time(6) <= now.time() < time(8):
         raise ValueError("price-priority")
-    if args.command not in ("init", "daily"):
+    if args.command not in ("init", "daily", "bulletins"):
         if sys.platform == "win32" and args.site.resolve().drive.upper() != "D:":
             raise ValueError("local release required")
         checks = audit(args.site)
@@ -60,6 +60,14 @@ def run(args):
             print("trends", result["status"], "cache" if cached else "request",
                   "items", result["items"], "groups", len(result["hits"]))
             if result["status"] == "unavailable":
+                return 2
+        elif args.command == "bulletins":
+            results, cached = bulletins(root, now)
+            print("cached", cached)
+            for source, result in results.items():
+                print(source, result["status"], "items", result["items"],
+                      "skipped", result.get("skipped"), "pointers", len(result["facts"]))
+            if any(r["status"] == "unavailable" for r in results.values()):
                 return 2
         elif args.command == "weekly":
             queries = old = None
