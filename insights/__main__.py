@@ -1,4 +1,4 @@
-"""python -m insights --help. Only daily and bulletins use the network. No release or task registration."""
+"""Private drafting. Only daily, bulletins and cycle --phase daily --run read feeds. No release or registration."""
 import argparse
 import csv
 from datetime import date, datetime, time, timedelta
@@ -9,6 +9,8 @@ import sys
 import xml.etree.ElementTree as XML
 
 from .measure import page_rows, weekly
+from .prepress import proof
+from .routine import cycle
 from .signals import compare_queries, JST, read_queries
 from .sitecheck import audit
 from .workspace import bulletins, daily, locked, plan, read, save, verify, workspace
@@ -17,7 +19,13 @@ from .workspace import bulletins, daily, locked, plan, read, save, verify, works
 def parse():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("init", "daily", "bulletins", "audit", "weekly", "verify", "measure"):
+    rounds = sub.add_parser("cycle", allow_abbrev=False, help="Manual check or one editorial round")
+    rounds.add_argument("--phase", required=True, choices=("daily", "weekly"))
+    rounds.add_argument("--workspace", required=True, type=Path)
+    rounds.add_argument("--site", type=Path, help="Verified site copy, weekly only")
+    rounds.add_argument("--limit", type=int, choices=(0, 1, 2), default=0)
+    rounds.add_argument("--run", action="store_true", help="Run this round once. Default checks only.")
+    for name in ("init", "daily", "bulletins", "audit", "weekly", "verify", "measure", "proof"):
         cmd = sub.add_parser(name, allow_abbrev=False)
         if name != "audit":
             cmd.add_argument("--workspace", type=Path, required=True)
@@ -32,6 +40,8 @@ def parse():
         if name == "measure":
             cmd.add_argument("--weekly", type=Path, help="週次比較 CSV")
             cmd.add_argument("--pages", type=Path, help="Private aggregate CSV")
+        if name == "proof":
+            cmd.add_argument("--topic", action="append", help="Select one or more existing review topics")
     return parser.parse_args()
 
 
@@ -43,7 +53,13 @@ def load_csv(path):
 
 def run(args):
     now = datetime.now(JST)
-    if args.command in ("daily", "bulletins", "weekly", "measure") and time(6) <= now.time() < time(8):
+    if args.command == "cycle":
+        root = workspace(args.workspace)
+        with locked(root):
+            result = cycle(root, now, args.phase, args.site, args.limit, args.run)
+        print(json.dumps(result, sort_keys=True))
+        return 0 if result["status"] == "ok" else 2
+    if args.command in ("daily", "bulletins", "weekly", "measure", "proof") and time(6) <= now.time() < time(8):
         raise ValueError("price-priority")
     if args.command not in ("init", "daily", "bulletins"):
         if sys.platform == "win32" and args.site.resolve().drive.upper() != "D:":
@@ -82,6 +98,9 @@ def run(args):
             print(report["week"], "new", len(made), "pending", len(report["reviews"]), "published 0")
             for item in report["candidates"]:
                 print(item["topic"], item["score"], " / ".join(item["reasons"]) or "review only")
+        elif args.command == "proof":
+            folder, manifest = proof(root, args.site, dict(checks, titles=titles), now.date(), args.topic)
+            print("private", folder, "reviews", len(manifest["drafts"]), "published 0")
         elif args.command == "verify":
             total, blocked = verify(root, titles, now.date())
             print("review files", total, "blocked", len(blocked), *blocked, "published 0")
@@ -106,7 +125,7 @@ def run(args):
 if __name__ == "__main__":
     try:
         sys.exit(run(parse()))
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, XML.ParseError, csv.Error) as failure:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError, XML.ParseError, csv.Error) as failure:
         # Never emit query text, HTML, secrets or private file locations.
         print("REVIEW_STOPPED", type(failure).__name__, file=sys.stderr)
         sys.exit(1)

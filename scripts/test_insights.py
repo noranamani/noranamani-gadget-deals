@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 
-from insights import measure, review, signals, topics, workspace
+from insights import measure, prepress, review, signals, topics, workspace
 from insights.render import DISCLOSURE, render
 from insights.sitecheck import audit, canonical, valid_schema
 
@@ -396,12 +396,16 @@ class Measurement(unittest.TestCase):
         self.assertIn("登録", groups[-1]["review"])
 
 
-class StaticAudit(unittest.TestCase):
+class StaticFixture(unittest.TestCase):
+    extra = set()
+
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
+        # The Windows runner's ordinary TEMP can be on the system disk.
+        # Keep the synthetic site on the same drive as the checked-out tests.
+        tmp = tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[1])
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
-        self.names = ["index", *sorted(topics.TOOLS)]
+        self.names = ["index", *sorted(topics.TOOLS | self.extra)]
         links = "".join(f'<a href="{n}.html#top">link</a>' for n in self.names)
         for n in self.names:
             obj = {"@context": "https://schema.org", "@type": "WebApplication", "url": canonical(n),
@@ -410,7 +414,7 @@ class StaticAudit(unittest.TestCase):
             ld = f'<script type="application/ld+json">{json.dumps(obj)}</script>' if n != "index" else ""
             body = f'<title>{n}</title><link rel="canonical" href="{canonical(n)}">{ld}'
             body += '<meta name="viewport" content="width=device-width">'
-            body += f'<meta name="description" content="{n}"><h1 id="top">{n}</h1>{links}'
+            body += f'<meta name="description" content="{n}"><main><h1 id="top">{n}</h1>{links}</main>'
             (self.root / (n + ".html")).write_text(body, encoding="utf-8")
         (self.root / "robots.txt").write_text(
             f"User-agent: *\nAllow: /\nSitemap: {topics.SITE}/sitemap.xml\n", encoding="utf-8")
@@ -418,6 +422,8 @@ class StaticAudit(unittest.TestCase):
         (self.root / "sitemap.xml").write_text(
             f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{refs}</urlset>', encoding="utf-8")
 
+
+class StaticAudit(StaticFixture):
     def test_invalid_fragment_canonical_unlisted_page_duplicate_title_and_schema(self):
         self.assertEqual(audit(self.root)["links"], 16)
         for file, before, after in (
@@ -438,3 +444,143 @@ class StaticAudit(unittest.TestCase):
                "itemListElement": [{"@type": "ListItem", "name": "Home", "position": 1, "item": canonical("index")},
                                    {"@type": "ListItem", "name": "Here", "position": 2, "item": "unlisted"}]}
         self.assertFalse(valid_schema(obj, canonical("index"), {canonical("index")}))
+
+
+class ArticleProof(StaticFixture):
+    extra = {"category-usb-c-hub", "comparison-mobile-router-simfree"}
+
+    def setUp(self):
+        super().setUp()
+        tmp = tempfile.TemporaryDirectory(dir=self.root.parent)
+        self.addCleanup(tmp.cleanup)
+        self.private = Path(tmp.name)
+        for name in workspace.FOLDERS:
+            (self.private / name).mkdir()
+        self.cards = {k: example(k) for k in (KEY, "family-data")}
+        self.cards[KEY]["lead"] = "ハブの出力条件を確認するテスト"
+        pins = patch.dict(review.INPUTS, {k: review.fingerprint(k, v) for k, v in self.cards.items()}, clear=True)
+        pins.start()
+        self.addCleanup(pins.stop)
+        for key, card in self.cards.items():
+            workspace.save(self.private / "inputs" / (key + ".json"), card)
+        self.audit = audit(self.root)
+        _, made = workspace.plan(self.private, NOW, self.audit["titles"], limit=2)
+        self.assertCountEqual(made, self.cards)
+        self.saved = workspace.inventory(self.private)
+
+    def run_proof(self, day=TODAY, keys=None):
+        return prepress.proof(self.private, self.root, self.audit, day, keys)
+
+    def test_four_separate_unapproved_views_and_exact_rollback(self):
+        original = prepress.snapshot(self.root)
+        name, manifest = self.run_proof()
+        folder = self.private / "reports" / name
+        self.assertEqual(len({row["readerSha256"] for row in manifest["drafts"]}), 4)
+        self.assertFalse(manifest["publishable"])
+        self.assertTrue(all(row["ownerApproval"] is None for row in manifest["drafts"]))
+        self.assertEqual(manifest["simulation"]["trial"]["sitemap"], len(self.names) + 2)
+        self.assertEqual(manifest["simulation"]["trial"]["structured"]["BreadcrumbList"], 2)
+        self.assertTrue(manifest["simulation"]["rollbackByteMatch"])
+        self.assertEqual(original, prepress.snapshot(self.root))
+        self.assertEqual(len(manifest["previews"]), 5)
+        for file, digest in manifest["previews"].items():
+            text = (folder / file).read_bytes().decode()
+            self.assertIn(prepress.ROBOTS, text)
+            self.assertNotIn("<script", text)
+            self.assertFalse(any(":" in target for target in prepress.Page(text).hrefs))
+            self.assertEqual(prepress.digest(text), digest)
+        self.assertEqual(self.run_proof(), (name, manifest))
+        self.assertEqual(workspace.verify(self.private, self.audit["titles"], TODAY), (2, []))
+        self.assertFalse((folder / "sitemap.xml").exists())
+
+    def test_change_to_view_is_not_overwritten(self):
+        folder, _ = self.run_proof()
+        page = self.private / "reports" / folder / "index.html"
+        page.write_bytes(b"manual change")
+        with self.assertRaisesRegex(ValueError, "proof-changed"):
+            self.run_proof()
+        self.assertEqual(page.read_bytes(), b"manual change")
+
+    @patch("insights.workspace.sleep")
+    def test_windows_sharing_retry_is_bounded_and_does_not_replace(self, pause):
+        error = PermissionError("sharing")
+        error.winerror = 32
+        stage, target = Mock(), self.private / "reports" / "new"
+        stage.rename.side_effect = [error, None]
+        workspace.finish_folder(stage, target)
+        self.assertEqual(stage.rename.call_count, 2)
+        pause.assert_called_once_with(.05)
+        stage.rename.side_effect = error
+        with self.assertRaises(PermissionError):
+            workspace.finish_folder(stage, target)
+        self.assertEqual(stage.rename.call_count, 6)
+        target.mkdir()
+        with self.assertRaises(FileExistsError):
+            workspace.finish_folder(stage, target)
+        self.assertEqual(stage.rename.call_count, 6)
+
+    def test_unknown_duplicate_selection_and_draft_tampering(self):
+        for keys in ([], ["../other"], [KEY, KEY]):
+            with self.subTest(keys=keys), self.assertRaisesRegex(ValueError, "proof-selection"):
+                self.run_proof(keys=keys)
+        (self.saved[KEY] / "note.md").write_bytes(b"edited")
+        with self.assertRaisesRegex(ValueError, "modified draft"):
+            self.run_proof()
+        self.assertFalse(list((self.private / "reports").glob("proof-*")))
+
+    def test_source_expiry_does_not_prevent_independent_proof(self):
+        boundary = TODAY + timedelta(days=7)
+        with self.assertRaisesRegex(ValueError, "evidence-required"):
+            self.run_proof(day=boundary)
+        _, m = self.run_proof(day=boundary, keys=[KEY])
+        self.assertEqual([row["medium"] for row in m["drafts"]], ["site", "note"])
+        self.assertEqual(m["simulation"]["trial"]["pages"], len(self.names) + 1)
+        with self.assertRaisesRegex(ValueError, "evidence-required"):
+            self.run_proof(day=TODAY + timedelta(days=30), keys=[KEY])
+
+    def test_ambiguous_template_is_not_an_insertion_point(self):
+        source = self.root / "sim-optimizer.html"
+        data = source.read_bytes() + b"</main>"
+        source.write_bytes(data)
+        with self.assertRaisesRegex(ValueError, "ambiguous-marker"):
+            self.run_proof()
+        self.assertFalse(list((self.private / "reports").glob("proof-*")))
+        self.assertEqual(source.read_bytes(), data)
+
+    def test_existing_description_duplicate_is_rejected_in_combined_site(self):
+        source = self.root / "index.html"
+        source.write_bytes(source.read_bytes().replace(b'content="index"',
+                           f'content="{self.cards[KEY]["lead"]}"'.encode()))
+        self.audit = audit(self.root)
+        with self.assertRaisesRegex(ValueError, "description"):
+            self.run_proof()
+        self.assertFalse(list((self.private / "reports").glob("proof-*")))
+
+    def test_rehearse_reader_in_existing_template_with_navigation_and_disclosure(self):
+        import build_site
+        import cloudflare_preview as cf
+
+        for key, card in self.cards.items():
+            files = workspace.verified_copy(self.saved[key], key, card, self.audit["titles"], TODAY)
+            candidate, note = prepress.proposal(key, files, card["title"])
+            parts = prepress.layout_inputs(key, candidate)
+            with patch.object(build_site, "load", side_effect=[[], {"ga4_measurement_id": "G-TEST000"}]):
+                html = build_site.layout({"site_url": cf.LEGACY, "_planner_built": True}, **parts)
+            name = "guide-" + key + ".html"
+            self.assertIn(f'href="{cf.LEGACY}/{name}"', html)
+            self.assertEqual(html.count('gtag("config",'), 1)
+            self.assertEqual(html.count('"gadget_navigation"'), 1)
+            self.assertIn(DISCLOSURE, html)
+            self.assertIn(DISCLOSURE, note)
+            self.assertNotIn("afl.rakuten.co.jp/", note)
+            self.assertEqual(len(prepress.Page(cf.navigation_metadata(name, html)).schemas), 1)
+            self.assertNotIn("guide-" + key, note)
+            for bad in (files["site.html"], candidate.replace("<main>", "<main><form></form>")):
+                with self.assertRaises(ValueError):
+                    prepress.layout_inputs(key, bad)
+
+    def test_approved_input_changed_between_read_and_rehearsal(self):
+        source = self.root / "index.html"
+        source.write_bytes(source.read_bytes().replace(b"<title>index", b"<title>review-edited"))
+        with self.assertRaisesRegex(ValueError, "changed-site"):
+            self.run_proof()

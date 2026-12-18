@@ -1,0 +1,210 @@
+"""Local editorial rounds. No task creation, submission, publishing, or production state."""
+import csv
+from datetime import date, datetime, time, timedelta
+from io import StringIO
+import json
+import sys
+import xml.etree.ElementTree as XML
+
+from . import measure, signals, workspace
+from .render import digest
+from .review import valid_sources
+from .sitecheck import audit
+from .topics import RSS, TOPICS
+
+ERRORS = (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError, IndexError,
+          csv.Error, XML.ParseError)
+
+
+def period(now):
+    year, n, day = now.isocalendar()
+    last = now.date() - timedelta(days=day)
+    return f"{year}-W{n:02}", last - timedelta(days=6), last
+
+
+def check_phase(now, phase, site, limit):
+    if now.tzinfo is None or now.utcoffset() != timedelta(hours=9) or time(6) <= now.time() < time(8):
+        raise ValueError("price-priority")
+    if phase == "daily":
+        if site is not None or limit:
+            raise ValueError("daily-options")
+    elif phase != "weekly" or site is None or limit not in (0, 1, 2):
+        raise ValueError("weekly-options")
+    if site is not None:
+        if sys.platform == "win32" and site.resolve().drive.upper() != "D:":
+            raise ValueError("local-release-required")
+        workspace.checked(site)
+
+
+def daily_round(root, now, reader):
+    # A lost response or full disk after the request must not cause a second download that day.
+    def guarded(previous, *, source="trends"):
+        if source not in {"trends", *signals.FEEDS}:
+            raise ValueError("feed")
+        marker = root / "observations" / f"{now.date()}-{source}.attempt"
+        with workspace.checked(marker).open("x", encoding="ascii") as issued:
+            issued.write("issued")
+        return reader(previous, source=source)
+
+    states = {}
+    try:
+        trend, _ = workspace.daily(root, now, guarded)
+        stamp = datetime.fromisoformat(trend["observed"])
+        if (trend["source"] != RSS or trend["status"] not in ("ok", "unchanged", "unavailable")
+                or stamp.tzinfo is None or stamp > now or stamp.astimezone(signals.JST).date() != now.date()
+                or not isinstance(trend["hits"], list)):
+            raise ValueError("trend-cache")
+        signals.recent_hits(trend, now)
+        states["trends"] = trend["status"]
+    except ERRORS:
+        states["trends"] = "invalid"
+    try:
+        workspace.bulletins(root, now, guarded)
+        states.update(workspace.bulletin_review(root, now)["feeds"])
+    except ERRORS:
+        states["bulletins"] = "invalid"
+    return states
+
+
+def checksum(body):
+    return digest(json.dumps(body, sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(",", ":")))
+
+
+def completed(path, week, stage, producer):
+    """Freeze each successful stage separately. Missing or invalid inputs leave it retryable."""
+    if workspace.checked(path).exists():
+        record = json.loads(workspace.read(path, 16 * 1024 * 1024))
+        if (record["week"] != week or record["stage"] != stage
+                or record["sha256"] != checksum([week, stage, record["payload"]])):
+            raise ValueError("changed-result")
+        return record["payload"], "kept"
+    result = producer()
+    workspace.save(path, {"week": week, "stage": stage, "payload": result,
+                          "sha256": checksum([week, stage, result])})
+    return result, "done"
+
+
+def export(root, name):
+    path = workspace.checked(root / "inputs" / (name + ".csv"))
+    return StringIO(workspace.read(path, 8 * 1024 * 1024)) if path.exists() else None
+
+
+def queries(root, start, last, today):
+    data = export(root, "search")
+    if data is None:
+        return None, None
+    # The scheduled form only accepts dated exports. A raw Queries.csv needs explicit dates in weekly.
+    if next(csv.reader(data, strict=True), [])[:5] != ["実行ID", "サイト", "開始日", "終了日", "種類"]:
+        raise ValueError("undated-queries")
+    data.seek(0)
+    current = signals.read_queries(data, start, last, today)
+    data.seek(0)
+    previous = signals.read_queries(data, start - timedelta(days=7), last - timedelta(days=7), today)
+    return current, signals.compare_queries(current, previous)
+
+
+def weekly_round(root, now, site, limit, run):
+    week, start, last = period(now)
+    today = now.date()
+    state = {}
+    prefix = root / "reports" / f"cycle-{week}"
+
+    def process(stage, producer):
+        if not run:
+            return producer(), "ready"
+        return completed(prefix.with_name(prefix.name + "-" + stage + ".json"), week, stage, producer)
+
+    def site_totals():
+        stream = export(root, "weekly")
+        if stream is None:
+            raise FileNotFoundError()
+        result = measure.weekly(stream, today)
+        if result["weeks"][0]["to"] != str(last):
+            raise ValueError("wrong-week")
+        return result
+
+    # A site audit, source or drafting problem must not discard a valid aggregate export.
+    try:
+        _, state["weekly"] = process("weekly", site_totals)
+    except FileNotFoundError:
+        state["weekly"] = "missing"
+    except ERRORS:
+        state["weekly"] = "invalid"
+    try:
+        titles = audit(site)["titles"]
+        state["site"] = "ok"
+    except ERRORS:
+        return {**state, "site": "invalid", "pages": "blocked", "topics": "blocked", "proof": "blocked"}
+
+    def page_totals():
+        stream = export(root, "pages")
+        if stream is None:
+            raise FileNotFoundError()
+        rows = measure.page_rows(stream, titles, today)
+        if not rows or not any(last <= date.fromisoformat(r["end"]) < today for r in rows):
+            raise ValueError("old-measurement")
+        return rows
+
+    try:
+        _, state["pages"] = process("pages", page_totals)
+    except FileNotFoundError:
+        state["pages"] = "missing"
+    except ERRORS:
+        state["pages"] = "invalid"
+    try:
+        saved = workspace.inventory(root)
+        blocked = workspace.verify(root, titles, today)[1] if saved else []
+        state["proof"] = "review" if blocked else "ok"
+        state["reviewsDue"] = len(blocked)
+        state["referencesDue"] = sum(not valid_sources(TOPICS[key], today)
+                                     for key in workspace.inputs(root))
+    except ERRORS:
+        state["proof"] = "invalid"
+    if state["proof"] == "invalid":
+        return {**state, "topics": "blocked"}
+
+    def candidates():
+        current, delta = queries(root, start, last, today)
+        # A crash after an atomic draft rename but before the weekly receipt must not
+        # turn a one-topic budget into two. Count manual and interrupted drafts too.
+        used = sum(folder.parent.name == week + "-review" for folder in saved.values())
+        remaining = max(0, limit - used) if run else 0
+        report, made = workspace.plan(root, now, titles, current, delta, remaining, persist=False)
+        return {"limit": limit, "report": report, "made": made}
+
+    try:
+        payload, state["topics"] = process("topics", candidates)
+        report = payload["report"]
+        if report["week"] != week or report["publishable"] is not False:
+            raise ValueError("weekly-result")
+        state["made"] = len(payload["made"]) if state["topics"] == "done" else 0
+        state["reviews"] = len(report["reviews"])
+        state["search"] = ("not-supplied" if report["search"] is None else
+                           "ok" if report["search"]["rows"] else "no-rows")
+        state["trendDays"] = len(report["pastSevenDays"]["observedDays"])
+        state["officialFeeds"] = sum(v in ("ok", "unchanged") for v in report["bulletins"]["feeds"].values())
+        if state["topics"] == "kept" and (payload["limit"] != limit
+                                         or not set(report["reviews"]) <= saved.keys()):
+            state["topics"] = "review"
+    except ERRORS:
+        state["topics"] = "invalid"
+    return state
+
+
+def cycle(root, now, phase, site=None, limit=0, run=False, reader=signals.fetch):
+    check_phase(now, phase, site, limit)
+    if phase == "daily":
+        stage = daily_round(root, now, reader) if run else {"feedsPlanned": len(signals.FEEDS) + 1}
+        period_id = str(now.date())
+    else:
+        stage = weekly_round(root, now, site, limit, run)
+        period_id = period(now)[0]
+    attention = (any(v in ("missing", "invalid", "review", "blocked", "unavailable", "not-run")
+                     for v in stage.values()) or stage.get("referencesDue", 0) > 0
+                 or stage.get("trendDays") == 0
+                 or stage.get("officialFeeds", len(signals.FEEDS)) < len(signals.FEEDS))
+    summary = {"period": period_id, "phase": phase, "mode": "run" if run else "check",
+               "status": "review" if attention else "ok", "stages": stage, "published": 0}
+    if run:
+        workspace.save(root / "reports" / f"cycle-{period_id}-{phase}-status.json", summary)
+    return summary
