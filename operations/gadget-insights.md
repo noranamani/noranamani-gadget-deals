@@ -38,6 +38,8 @@ python -B -m insights verify --workspace $W --site $S
 - 既存分析の「検索上位」または [Search Console](https://developers.google.com/webmaster-tools/v1/searchanalytics/query?hl=ja) の1期間分のクエリCSVを `weekly --queries <CSV> --start YYYY-MM-DD --end YYYY-MM-DD` に加える。日付はエクスポートと同じ期間を指定する。直前の同じ長さの期間を別に出力した場合は `--previous <CSV>` も指定できる。元の語句を保管せず症状別に集計し、終了から14日超の期間は加点しない。空欄やプライバシー保護による省略を検索ゼロと決めない。
 - `python -B -m insights measure --workspace $W --site $S --weekly <週次比較CSV>` でガジェットの連続した最大8週を抽出する。重なる窓は足さない。CTRは分母が正でクリックがある場合だけ計算する（実測0クリックを含む）。activeUsers は期間ごとの値。所有者トラフィックは判定できなければ不明。
 - 補助の `--pages <CSV>` は列順 `start,end,page,audience,metric,value` の集計のみ。7・28・90日を分け、値なしは空欄。自サイトのパスはクエリなし。GA4/GSC の audience は unknown、owner、owner-excluded。実際に分離できた場合のみ後二者を使う。検索表示、クリック、PV、入口、流入元、内部移動、ツール、商品、バナー、モバイル広告の各指標名は measure.PATH_METRICS。セッション獲得と閲覧を混ぜない。上位ページや検索語の部分集計を全体と同一視しない。
+- `page=property` はGA4プロパティ等で確認した期間合計専用。直接流入は `directSessions`、旧サイトからの参照は `legacyReferralSessions`、エンゲージメントのあったセッションは `engagedSessions`。参照元だけで運営者を識別しない。全体の利用数を各入口へ割り振らない。
+- `observedPath` は計測されたパスを保持する。`/noranamani-gadget-deals` 以下の旧形式、ルート形式、`/` と `/index.html` は個別の行。公開物のページ一覧と照合した `page` が同じでも、利用者数や週の連続性を合算しない。パスだけではホストを断定できない。ホスト別に切り分けるときはGA4側で先に絞り、期間合計との重複に注意する。URLにクエリや断片を含めない。
 - 楽天管理画面の集計だけは audience が rakuten、page は account、site、note または正式な計測IDと照合した id-mapped/ページ名。指標は rakutenClicks、orders、pending、cancelled、confirmedYen。IDや注文情報は取り込まない。GA4イベントを成約に配分しない。承認月と発生月を混ぜない。
 - 登録→検索表示→一般流入→比較・ツール→正規の広告遷移→適格成果→確定という順で確認。連続4～8週で登録状況と検索意図、入口、判断後の移動を見直す。小標本の売上推定は行わない。保持・更新・統合・追加は手動審査。月1,000PVは中間目標の候補。
 
