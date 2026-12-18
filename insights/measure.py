@@ -13,10 +13,11 @@ METRICS = {
     "楽天モバイル広告クリック": "sim_service_click", "通信費診断利用": "sim_tool_used",
     "商品選定ツール利用": "product_selector_used", "充電器の出力計算": "charger_planner_used",
 }
-PATH_METRICS = set(METRICS.values()) | {"landingSessions", "gadget_navigation", "organicSessions"}
+NAVIGATION = {"navigationToTool", "navigationToComparison", "navigationToCategory"}
+PATH_METRICS = set(METRICS.values()) | {"landingSessions", "gadget_navigation", "organicSessions"} | NAVIGATION
 PROPERTY_METRICS = set(METRICS.values()) | {
     "gadget_navigation", "organicSessions", "directSessions", "legacyReferralSessions", "engagedSessions",
-}
+} | NAVIGATION
 LEGACY_ROOT = "/noranamani-gadget-deals"
 # Optional, separated by official attribution dimension. Not allocated from GA clicks.
 RAKUTEN = {"rakutenClicks", "orders", "pending", "cancelled", "confirmedYen"}
@@ -126,6 +127,10 @@ def page_rows(stream, titles, today):
         while stamp in periods[key] and (stamp[1] - stamp[0]).days == 6 and length < 8:
             length += 1
             stamp = stamp[0] - timedelta(days=7), stamp[1] - timedelta(days=7)
+        total = values.get("gadget_navigation")
+        parts = [values[name] for name in NAVIGATION if values.get(name) is not None]
+        if total is not None and sum(parts) > total:
+            raise ValueError("navigation-total")
         message = "流入内訳を確認"
         if audience == "rakuten":
             message = "注文と確定を別々に確認。クリックから収益は推定しない"
