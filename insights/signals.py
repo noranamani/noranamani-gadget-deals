@@ -14,6 +14,8 @@ from .topics import RSS, SEARCH, TOPICS, classify, normalize, symptoms
 
 JST = timezone(timedelta(hours=9))
 LIMIT = 512 * 1024
+FEEDS = {name: f"https://www.docomo.ne.jp/info/rss/{name}.rdf"
+         for name in ("product", "support", "network", "news_release")}
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -21,18 +23,20 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def fetch(previous):
+def fetch(previous, *, source="trends"):
+    url = RSS if source == "trends" else FEEDS[source]
+    limit = LIMIT if source == "trends" else LIMIT // 4
     headers = {"User-Agent": "GadgetTopicReview/1.0 (RSS reader)",
                "Accept": "application/rss+xml,application/xml,text/xml"}
     for key, field in (("etag", "If-None-Match"), ("modified", "If-Modified-Since")):
         if previous and previous.get(key) and re.fullmatch(r"[\x20-\x7e]{1,180}", previous[key]):
             headers[field] = previous[key]
     try:
-        with build_opener(NoRedirect()).open(Request(RSS, headers=headers), timeout=12) as reply:
-            if reply.status != 200 or reply.geturl() != RSS or reply.headers.get_content_type() not in {
-                    "application/xml", "application/rss+xml", "text/xml"}:
+        with build_opener(NoRedirect()).open(Request(url, headers=headers), timeout=12) as reply:
+            if reply.status != 200 or reply.geturl() != url or reply.headers.get_content_type() not in {
+                    "application/xml", "application/rss+xml", "application/rdf+xml", "text/xml"}:
                 raise ValueError("feed-response")
-            return reply.read(LIMIT + 1), reply.headers.get("ETag"), reply.headers.get("Last-Modified")
+            return reply.read(limit + 1), reply.headers.get("ETag"), reply.headers.get("Last-Modified")
     except HTTPError as exc:
         exc.close()
         if exc.code == 304 and any(k.startswith("If-") for k in headers):
@@ -40,10 +44,14 @@ def fetch(previous):
         raise
 
 
-def parse_rss(raw, now):
-    if not 0 < len(raw) <= LIMIT or b"\0" in raw or re.search(br"<!\s*(DOCTYPE|ENTITY)", raw, re.I):
+def parse_xml(raw, limit):
+    if not 0 < len(raw) <= limit or b"\0" in raw or re.search(br"<!\s*(DOCTYPE|ENTITY)", raw, re.I):
         raise ValueError("feed-shape")
-    tree = XML.fromstring(raw.decode("utf-8-sig"))
+    return XML.fromstring(raw.decode("utf-8-sig"))
+
+
+def parse_rss(raw, now):
+    tree = parse_xml(raw, LIMIT)
     items = tree.findall("./channel/item")
     if tree.tag != "rss" or not 1 <= len(items) <= 100:
         raise ValueError("feed-items")
@@ -57,10 +65,10 @@ def parse_rss(raw, now):
             continue
         seen.add(title)
         topic, problem, risk, models = classify(title)
-        if not (topic or models):
+        signs = symptoms(title)
+        if not (topic or models or "通信障害" in signs):
             continue
         # No RSS titles, excerpts, user names, images, search terms or news links on disk.
-        signs = symptoms(title)
         key = topic, problem, risk, tuple(models), tuple(signs)
         observed = published.astimezone(JST).isoformat()
         if key not in hits or observed > hits[key]["published"]:
@@ -153,8 +161,9 @@ def read_queries(stream, start: date, end: date, today: date):
         seen[label] = clicks, views
         topic, problem, risk, devices = classify(label)
         models.update(devices)
-        if topic or devices:
-            for sign in symptoms(label):
+        signs = symptoms(label)
+        if topic or devices or "通信障害" in signs:
+            for sign in signs:
                 leads.add((topic or "", sign, risk, tuple(devices)))
         if not topic:
             continue

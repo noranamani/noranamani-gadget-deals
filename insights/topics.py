@@ -21,6 +21,7 @@ def normalize(value):
 
 
 SYMPTOMS = {
+    "通信障害": r"通信障害|回線障害|通信不通|サービス障害|ネットワーク障害",
     "映像": r"映ら|映像.{0,6}(?:ない|出ず)|画面.{0,5}(?:出な|真っ暗)|no signal",
     "接続": r"つながら|繋がら|接続でき|ペアリングでき|認識しな",
     "充電": r"充電.{0,5}(でき|遅い|しな|止ま)|給電.{0,3}(不足|しな)",
@@ -100,6 +101,9 @@ MODELS = re.compile(
 
 def classify(value):
     label = normalize(value)
+    if re.search(SYMPTOMS["通信障害"], label):
+        # An outage is not evidence of a plan's cost or a reason to recommend switching.
+        return None, False, True, sorted(set(MODELS.findall(label)))
     topics = [key for key, t in TOPICS.items() if re.search(t.subject, label)]
     topics.sort(key=lambda k: k not in {"in-car", "wireless", "storage"})
     problems = [key for key in topics if re.search(TOPICS[key].problem, label)]
