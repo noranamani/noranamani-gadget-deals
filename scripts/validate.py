@@ -78,7 +78,8 @@ def main():
     rendered_pages = [DOCS / "index.html", DOCS / "sim-optimizer.html", DOCS / "product-selector.html", DOCS / "categories.html",
                       DOCS / "comparisons.html", DOCS / "price-drops.html",
                       DOCS / "deals.html", DOCS / "methodology.html",
-                      DOCS / "privacy.html", DOCS / "charger-planner.html", *category_pages, *comparison_pages]
+                      DOCS / "privacy.html", DOCS / "charger-planner.html",
+                      DOCS / "windows-audio-guide.html", *category_pages, *comparison_pages]
     site_url = str(load(CONFIG / "site.json").get("site_url") or "").rstrip("/")
     if {p.name for p in DOCS.glob("comparison-*.html")} != {p.name for p in comparison_pages}:
         fail("COMPARISON_PAGE_SET_MISMATCH")
@@ -181,6 +182,16 @@ def main():
     for filename in re.findall(r'href="([a-z0-9-]+\.html)(?:#from-planner)?"', planner):
         if DOCS / filename not in rendered_pages:
             fail("CHARGER_PLANNER_LINK_INVALID")
+
+    guide = (DOCS / "windows-audio-guide.html").read_text(encoding="utf-8")
+    if site_url and f"<loc>{site_url}/windows-audio-guide.html</loc>" not in sitemap_text:
+        fail("AUDIO_GUIDE_SITEMAP_MISSING")
+    for page in rendered_pages:
+        if 'href="windows-audio-guide.html"' not in page.read_text(encoding="utf-8"):
+            fail("AUDIO_GUIDE_NAV_MISSING")
+    for filename in re.findall(r'href="([a-z0-9-]+\.html)"', guide):
+        if DOCS / filename not in rendered_pages:
+            fail("AUDIO_GUIDE_LINK_INVALID")
 
     if ga4_id:
         # Require the exact value-free event name in each real tool page.
