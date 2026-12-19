@@ -75,5 +75,12 @@
     "keyword": "USB-C ハブ HDMI USB 変換",
     "minPrice": 1000,
     "maxPrice": 20000
+  },
+  {
+    "id": "portable-ssd",
+    "name": "ポータブルSSD",
+    "keyword": "ポータブル SSD USB 1TB",
+    "minPrice": 2500,
+    "maxPrice": 30000
   }
 ]

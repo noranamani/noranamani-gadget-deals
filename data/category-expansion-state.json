@@ -15,6 +15,11 @@
       "id": "usb-c-hub",
       "date_jst": "2026-12-06",
       "query_sha256": "297e324d1296cc79aa42418d0415fd872a2529f2ad181bd9f0b5857a970d37b7"
+    },
+    {
+      "id": "portable-ssd",
+      "date_jst": "2026-12-20",
+      "query_sha256": "0ade40b2742838e709a931f6cba2391e665f0ed1f52fd63683d0fcc4fab8fcc3"
     }
   ]
 }
