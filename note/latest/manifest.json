@@ -1,19 +1,19 @@
 {
   "schema_version": 1,
   "site_id": "gadget",
-  "issue_key": "2026-W50",
+  "issue_key": "2026-W51",
   "status": "ready",
   "title": "ガジェット価格ウォッチ：掲載価格と価格履歴を確認",
   "article_path": "article.md",
   "cover_path": "article-cover.png",
   "source_url": "https://noranamani-gadget-deals.pages.dev/",
-  "generated_at": "2026-12-12T21:40:01.282412+00:00",
-  "editorial_sha256": "990351b27746fda0824175caf52d36cd808a917ea55716cba2594ba53eee2811",
+  "generated_at": "2026-12-19T21:40:01.648731+00:00",
+  "editorial_sha256": "2ff8cf3548b8bb3366b7cd151c0e129ef2d67e230c755edca9e4b80ba4955500",
   "files_sha256": {
-    "article.md": "66195d8865de8de7e239dedb20c4e4618834ad8672470d1a88c882d6f29866bc",
-    "article-cover.png": "d73331eeb352d3f995ff5b3a4e791b1a0ff5d43901df20afc41c74e0bc2782b2",
-    "note-post.zip": "3cd89c5065cbb52a675d02ec6016f2142d8f57a1609bac670e479289d89ad888"
+    "article.md": "603af27c86d499d63b01270fc9afdf2a08574a6deab72101d4706fc0bff54b6c",
+    "article-cover.png": "3e50d85cc94a036a97d9f5cf20cd512df5cf5a3807546419f9dd7876333f51ec",
+    "note-post.zip": "b2288e6359b69f89696fd6681e13b17c88829f58493b5219fbb4a8fa7efa05e1"
   },
   "source_binding": "products-sha256",
-  "source_products_sha256": "c2906168ac5ee20b997200774180b5bc5e93334715107ca5d961f9deed28cf0f"
+  "source_products_sha256": "641fa279e0afc01bf903bfc5aec66d07cdb3a359a10a0e252549140710b7872f"
 }
