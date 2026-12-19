@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "collectedAt": "2026-12-18T21:10:06.980202Z",
-  "sourceCommit": "1bf97f898d756163423888dd59b3eb3bdbed395d",
-  "productsSha256": "157aa5b6e559a89c46bf9a7af894e9ddc6d0f92fa59178291147dbb4ae39e9f2",
-  "historySha256": "ac80f063bcd44e4f96ebe11cf800935774c4df4ea5c6644809b1d560a5561e91",
-  "queriesSha256": "c720bb92c76e417a692996d89cb52faaca5bf982d9c4f9996a97890faa98917a",
+  "collectedAt": "2026-12-19T21:10:07.785915Z",
+  "sourceCommit": "fd17909c9145d0263472b8fe41317609c99576df",
+  "productsSha256": "641fa279e0afc01bf903bfc5aec66d07cdb3a359a10a0e252549140710b7872f",
+  "historySha256": "af5ad9e21d14b88f935cab9a52a081555df854c6ea9c2befca0cf6a1ab85daf6",
+  "queriesSha256": "3405fa02412fbc07ca96cb27f10deba378b799d2d87ab3b994fb541a2f6f1567",
   "siteConfigSha256": "7b6456fc1ca5d95042d3415faf6b7511452614ac86b4945832e59401819a0698",
   "affiliateVerified": true,
   "affiliateVerificationExpiresAt": "2027-01-06T15:00:00+00:00",
@@ -57,7 +57,7 @@
     },
     {
       "id": "power-bank",
-      "fetchedUnique": 48,
+      "fetchedUnique": 47,
       "displayed": 18
     },
     {
@@ -69,12 +69,17 @@
       "id": "usb-c-hub",
       "fetchedUnique": 55,
       "displayed": 18
+    },
+    {
+      "id": "portable-ssd",
+      "fetchedUnique": 55,
+      "displayed": 18
     }
   ],
   "historyPreservation": {
-    "previousKeys": 767,
-    "previousRecords": 26550,
-    "currentKeys": 778,
-    "currentRecords": 27104
+    "previousKeys": 778,
+    "previousRecords": 27104,
+    "currentKeys": 834,
+    "currentRecords": 27712
   }
 }
