@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "collectedAt": "2026-12-19T21:10:07.785915Z",
-  "sourceCommit": "fd17909c9145d0263472b8fe41317609c99576df",
-  "productsSha256": "641fa279e0afc01bf903bfc5aec66d07cdb3a359a10a0e252549140710b7872f",
-  "historySha256": "af5ad9e21d14b88f935cab9a52a081555df854c6ea9c2befca0cf6a1ab85daf6",
+  "collectedAt": "2026-12-20T21:10:06.003416Z",
+  "sourceCommit": "220c10c54991f1efd775adfea4a6e9e501415ef1",
+  "productsSha256": "e390e2c420a7f250b5160a67b08c541a85521c72d983c47b8aeba4645af50c2a",
+  "historySha256": "272d3bd04573a44d24c335b87c0ea16cbf16f459fe8be7882026678789314fcb",
   "queriesSha256": "3405fa02412fbc07ca96cb27f10deba378b799d2d87ab3b994fb541a2f6f1567",
   "siteConfigSha256": "7b6456fc1ca5d95042d3415faf6b7511452614ac86b4945832e59401819a0698",
   "affiliateVerified": true,
@@ -67,7 +67,7 @@
     },
     {
       "id": "usb-c-hub",
-      "fetchedUnique": 55,
+      "fetchedUnique": 54,
       "displayed": 18
     },
     {
@@ -77,9 +77,9 @@
     }
   ],
   "historyPreservation": {
-    "previousKeys": 778,
-    "previousRecords": 27104,
-    "currentKeys": 834,
-    "currentRecords": 27712
+    "previousKeys": 834,
+    "previousRecords": 27712,
+    "currentKeys": 836,
+    "currentRecords": 28318
   }
 }
