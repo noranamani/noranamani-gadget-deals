@@ -4,7 +4,7 @@ from datetime import date, timedelta
 import re
 
 from .signals import integer
-from .topics import SITE
+from .topics import SITE, TOPICS
 
 METRICS = {
     "セッション": "sessions", "アクティブユーザー": "activeUsers", "ページ閲覧": "views",
@@ -21,6 +21,8 @@ PROPERTY_METRICS = set(METRICS.values()) | {
 LEGACY_ROOT = "/noranamani-gadget-deals"
 # Optional, separated by official attribution dimension. Not allocated from GA clicks.
 RAKUTEN = {"rakutenClicks", "orders", "pending", "cancelled", "confirmedYen"}
+# Only released copies have a first eligible measurement date. A review is not a release.
+RELEASED = {"family-data": date(2026, 12, 21), "hub-display": date(2026, 12, 21)}
 
 
 def weekly(stream, today):
@@ -104,6 +106,13 @@ def page_rows(stream, titles, today):
                 raise ValueError("unmapped-sales")
             if page.startswith("id-mapped/") and page[10:] not in titles:
                 raise ValueError("unknown mapping")
+        elif page.startswith("campaign/"):
+            allowed = {"campaign/guide_" + k.replace("-", "_") for k in RELEASED
+                       if "guide-" + k in titles and start >= RELEASED[k]}
+            if (page not in allowed or audience not in ("unknown", "owner-excluded", "owner")
+                    or metric != "noteSessions"):
+                raise ValueError("invalid-campaign")
+            family = "note-campaign"
         else:
             allowed = PROPERTY_METRICS if page == "property" else PATH_METRICS
             if audience not in ("unknown", "owner-excluded", "owner") or metric not in allowed:
@@ -136,6 +145,8 @@ def page_rows(stream, titles, today):
             message = "注文と確定を別々に確認。クリックから収益は推定しない"
         elif audience == "owner":
             message = "運営確認を施策評価から除外"
+        elif family == "note-campaign":
+            message = "noteからリンク先への流入。記事の閲覧や広告成果とは別に確認"
         elif family == "legacy-path":
             message = "旧形式のパス。ホスト名と参照元を確認し、現行導線の成果と分ける"
         elif length < 4:
@@ -150,3 +161,36 @@ def page_rows(stream, titles, today):
                         "observedPath": path or None, "pathFamily": family,
                         "consecutiveWeeks": length, "review": message})
     return results
+
+
+def article_week(rows, titles, start, end):
+    """One exact week, no joins across aliases, audiences, campaign and merchant reports."""
+    if (end - start).days != 6 or end.weekday() != 6:
+        raise ValueError("article-week")
+    week = [r for r in rows if (r["start"], r["end"]) == (str(start), str(end))]
+
+    def direct(page):
+        return [r for r in week if (r["page"] == page and r["pathFamily"] == "root-path"
+                                    and r["audience"] in ("unknown", "owner-excluded")) or
+                (r["page"] == "id-mapped/" + page and r["audience"] == "rakuten")]
+
+    guides, routes = {}, set()
+    for key, day in RELEASED.items():
+        slug = "guide-" + key
+        if slug not in titles:
+            continue
+        campaign = "campaign/guide_" + key.replace("-", "_")
+        active = start >= day
+        paths = [p for p in TOPICS[key].routes if p in titles]
+        observations = direct(slug) if active else []
+        referrals = [r for r in week if r["page"] == campaign and
+                     r["audience"] in ("unknown", "owner-excluded")] if active else []
+        guides[slug] = {"firstDay": str(day), "routes": paths, "onPage": observations,
+                        "status": ("before-first-week" if not active else
+                                   "observed" if observations or referrals else "no-rows"),
+                        "noteCampaign": referrals}
+        if active:
+            routes.update(paths)
+    return {"start": str(start), "end": str(end), "guides": guides,
+            "destinations": {p: direct(p) for p in sorted(routes)},
+            "scope": "本人除外の有無と経路を別に表示。遷移先の利用・広告クリックや成果を元記事に配分しない"}

@@ -50,6 +50,10 @@ class Topic:
 
 
 TOPICS = {
+    "android-usb": Topic("usb-c-cable", "AndroidからPCへの写真転送と充電専用ケーブルの見分け方",
+        r"(?:android|アンドロイド)(?!\s*auto)(?=.*(?:usb|ケーブル|windows|パソコン|pc))",
+        r"写真.{0,14}(?:出ない|見えない|表示されない|転送でき|取り込め)|usb.{0,10}(?:転送でき|充電だけ)",
+        ("category-usb-c-cable", "product-selector"), refs=("transfer", "data-cable", "ports")),
     "hub-display": Topic("usb-c-hub", "USB-Cハブの映像切り分け",
         r"usb[ -]?(?:type[ -]?)?c|type[ -]?c|ドッ(?:ク|キング)|(?:usb|hdmi)ハブ",
         r"映ら|映像.{0,6}(?:ない|出ず|不安定)|画面.{0,4}(?:出な|真っ暗)|hdmi.{0,5}(?:認識|出ない|反応)|no signal",
@@ -130,6 +134,10 @@ class Reference:
 # Manually read official material. Only factual pointers for private review, no extraction rights inferred.
 CHECKED = date(2026, 12, 18)
 SOURCES = {
+    "transfer": Reference("Google｜Android とパソコン間のファイル転送",
+        "https://support.google.com/android/answer/9064445?hl=ja", "OSサポート", date(2026, 12, 21), 14),
+    "data-cable": Reference("エレコム｜U2C-CC30NBK2 の対応転送速度と端子",
+        "https://www.elecom.co.jp/products/U2C-CC30NBK2.html", "仕様", date(2026, 12, 21), 30),
     "dock": Reference("エレコム｜DST-050BPBK の映像出力条件",
         "https://www.elecom.co.jp/products/DST-050BPBK.html", "仕様", CHECKED, 30),
     "display": Reference("Microsoft｜Windows の外部モニター接続",
@@ -161,6 +169,8 @@ ANNOUNCEMENTS = (
 # Narrow applicability of each official reference. A matched symptom is not a diagnosis.
 # Only link labels and original decision criteria, never copies of support content.
 POINTERS = {
+    "transfer": ("Android 14以降・本人のPC", "USBの使用目的", "ロック解除後にファイル転送を選べるか確認"),
+    "data-cable": ("U2C-CC30NBK2・USB-C同士", "データ対応", "出力と転送速度の欄を区別。映像端子の互換性は別に確認"),
     "dock": ("DST-050BPBK", "端子の映像方式", "PC側に必要な方式を確認。別型番へ一般化しない"),
     "display": ("Windows 11・外部画面1台", "表示先と接続経路", "表示先を確認し、手持ちの機器で経路を一つずつ比較"),
     "ports": ("Windows 11・USB-C", "端子の機能差", "PC型番と端子の位置で仕様を確認。端子の形だけで決めない"),
