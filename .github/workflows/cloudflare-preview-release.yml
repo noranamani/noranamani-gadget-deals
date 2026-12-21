@@ -14,6 +14,10 @@ on:
         description: Verify existing Cloudflare setup or release without writing
         type: boolean
         default: false
+      reviewed_guides_67:
+        description: 'Owner-only static addition #67, valid once on 2026-12-21 JST'
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -51,8 +55,36 @@ jobs:
         run: |
           git fetch origin refs/heads/cloudflare-release:refs/remotes/origin/cloudflare-release
           git worktree add --detach "$RUNNER_TEMP/cf-release" refs/remotes/origin/cloudflare-release
+      - name: Apply approved non-price guide additions to the exact published parent
+        if: github.event_name == 'workflow_dispatch' && inputs.reviewed_guides_67 == true
+        shell: bash
+        env:
+          ENABLED: ${{ steps.config.outputs.state == 'enabled' && steps.config.outputs.target == 'cloudflare' && vars.WINDOWS_PIPELINE_ENABLED == 'true' && inputs.verify_only == false }}
+        run: |
+          set -euo pipefail
+          test "$ENABLED" = true
+          release="$RUNNER_TEMP/cf-release"
+          parent="$(git -C "$release" rev-parse HEAD)"
+          python -B -X utf8 scripts/guide_maintenance_20261221.py
+          git -C "$release" add -- site windows-release-receipt.json
+          git -C "$release" diff --cached --check
+          git -C "$release" -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Publish only reviewed guide additions #67 from $GITHUB_SHA"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+          test "$(git ls-remote origin refs/heads/cloudflare-release | cut -f1)" = "$parent"
+          git -C "$release" push origin HEAD:refs/heads/cloudflare-release
+          expected="$(git -C "$release" rev-parse HEAD)"
+          echo "GUIDE_STATIC_PUBLICATION=$expected"
+          for attempt in $(seq 1 12); do
+            test "$(git ls-remote origin refs/heads/cloudflare-release | cut -f1)" = "$expected"
+            if python -B -X utf8 scripts/cloudflare_receipt.py audit-existing --directory "$release"; then
+              test "$(git ls-remote origin refs/heads/cloudflare-release | cut -f1)" = "$expected"
+              exit 0
+            fi
+            sleep 20
+          done
+          exit 1
       - name: Prepare and publish current verified snapshot to release branch
-        if: github.event_name != 'push' && steps.config.outputs.state == 'enabled' && inputs.verify_only != true && vars.WINDOWS_PIPELINE_ENABLED == 'true'
+        if: github.event_name != 'push' && steps.config.outputs.state == 'enabled' && inputs.verify_only != true && inputs.reviewed_guides_67 != true && vars.WINDOWS_PIPELINE_ENABLED == 'true'
         id: release
         shell: bash
         run: |
