@@ -55,6 +55,11 @@ jobs:
         run: |
           git fetch origin refs/heads/cloudflare-release:refs/remotes/origin/cloudflare-release
           git worktree add --detach "$RUNNER_TEMP/cf-release" refs/remotes/origin/cloudflare-release
+      - name: Check delayed production schedule (read-only audit for an expired same-day snapshot)
+        id: scheduled
+        if: github.event_name == 'schedule' && steps.config.outputs.state == 'enabled' && steps.config.outputs.target == 'cloudflare' && vars.WINDOWS_PIPELINE_ENABLED == 'true'
+        shell: bash
+        run: python -B -X utf8 scripts/cloudflare_schedule.py --directory "$RUNNER_TEMP/cf-release"
       - name: Apply approved non-price guide additions to the exact published parent
         if: github.event_name == 'workflow_dispatch' && inputs.reviewed_guides_67 == true
         shell: bash
@@ -84,7 +89,7 @@ jobs:
           done
           exit 1
       - name: Prepare and publish current verified snapshot to release branch
-        if: github.event_name != 'push' && steps.config.outputs.state == 'enabled' && inputs.verify_only != true && inputs.reviewed_guides_67 != true && vars.WINDOWS_PIPELINE_ENABLED == 'true'
+        if: github.event_name != 'push' && steps.config.outputs.state == 'enabled' && inputs.verify_only != true && inputs.reviewed_guides_67 != true && vars.WINDOWS_PIPELINE_ENABLED == 'true' && (github.event_name != 'schedule' || steps.config.outputs.target != 'cloudflare' || steps.scheduled.outputs.mode == 'prepare')
         id: release
         shell: bash
         run: |
