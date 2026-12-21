@@ -1,0 +1,312 @@
+"""User-invoked checks and a console-free entry point for the existing private kit."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+import subprocess
+import sys
+
+JST = timezone(timedelta(hours=9))
+HOME = Path(__file__).resolve().parent
+KIT = HOME.parent / "f2311a0"
+SITE = KIT / "reference-f125c5d"
+REVIEW = HOME.parent.parent / "gadget-review"
+LOGS = HOME / "logs"
+PIN = "0eacaf5f38ab40274ba3d2e2b851db89c8d51a22398ab7afce5da13867d8538d"
+PHASES = ("daily", "weekly")
+FEEDS = ("trends", "network", "news_release", "product", "support")
+SUCCESS = ("ok", "unchanged")
+
+
+def need(ok, reason):
+    if not ok:
+        raise ValueError(reason)
+
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def plain(path):
+    need(path.resolve() == path and not path.is_symlink() and not path.is_junction(), "linked-path")
+    return path
+
+
+def validate_kit(kit):
+    root = plain(kit)
+    index = plain(root / "sha256.json")
+    need(sha(index) == PIN, "manifest-mismatch")
+    items = json.loads(index.read_bytes())
+    need(len(items) == 56, "manifest-count")
+    seen = set()
+    for file in root.rglob("*"):
+        plain(file)
+        if file.is_file() and file != index:
+            name = file.relative_to(root).as_posix()
+            need(name in items and sha(file) == items[name], "unexpected-or-modified-file")
+            seen.add(name)
+    need(seen == set(items), "missing-file")
+
+
+def preflight():
+    need(os.name == "nt" and sys.version_info[:2] == (3, 12), "runtime")
+    need(plain(HOME).drive.upper() == "D:" and Path.cwd() == KIT, "working-directory")
+    need(datetime.now().astimezone().utcoffset() == timedelta(hours=9), "timezone")
+    manifest = json.loads(plain(HOME / "runtime.json").read_bytes())
+    exe = Path(sys.executable)
+    need(manifest["version"] == 1 and sha(plain(HOME / "review_clock.py")).upper() == manifest["worker"],
+         "runtime-hash")
+    for name in ("python", "pythonw"):
+        path = plain(exe.with_name(name + ".exe"))
+        need(path == Path(manifest[name]["path"]) and sha(path).upper() == manifest[name]["sha256"],
+             "python-changed")
+    validate_kit(KIT)
+    need(plain(REVIEW / ".gadget-review-v1").read_bytes() == b"private-v1", "workspace")
+    for name in ("observations", "reports", "reviews", "inputs"):
+        need(plain(REVIEW / name).is_dir(), "workspace-folders")
+    need(not (REVIEW / ".busy").exists(), "busy")
+    need(not any((p / ".git").exists() for p in (HOME, *HOME.parents, REVIEW)), "private-only")
+
+
+def arguments(exe, phase, run):
+    need(phase in PHASES and type(run) is bool, "unknown-option")
+    cmd = [str(exe), "-B", "-s", "-E", "-X", "utf8", "-m", "insights", "cycle",
+           "--phase", phase, "--workspace", str(REVIEW)]
+    if phase == "weekly":
+        cmd.extend(["--site", str(SITE), "--limit", "1"])
+    if run:
+        cmd.append("--run")
+    return cmd
+
+
+def summarize(phase, run, status, code, now):
+    expected = now.date().isoformat() if phase == "daily" else now.strftime("%G-W%V")
+    need(type(status.get("published")) is int and status["published"] == 0 and
+         status["period"] == expected and status["phase"] == phase and
+         status["mode"] == ("run" if run else "check") and
+         (code, status["status"]) in ((0, "ok"), (2, "review")), "unconfirmed-result")
+    data = status["stages"]
+    out = {"phase": phase, "period": expected, "mode": status["mode"], "exit": code,
+           "status": status["status"], "published": 0}
+    if phase == "daily":
+        if run:
+            count = sum(data.get(k) in SUCCESS for k in FEEDS)
+            need(count == 5 or code == 2, "feed-state")
+            out.update(feedsOk=count, feedsMissing=5-count)
+        else:
+            need(data["feedsPlanned"] == 5, "feed-plan")
+            out["feedsPlanned"] = 5
+    else:
+        made = data.get("made")
+        need(made is None or type(made) is int and made in (0, 1), "draft-count")
+        result = data.get("topics")
+        if result not in ("ready", "done", "kept") or made is None:
+            action = "assessment_incomplete"
+        elif not run:
+            action = "assessment_check_only"
+        elif result == "kept":
+            action = "kept"
+        elif made:
+            action = "draft_pair"
+        elif data.get("proof") != "ok" or data.get("referencesDue"):
+            action = "held_for_review"
+        elif data.get("search") != "ok" or data.get("trendDays") != 7 or data.get("officialFeeds") != 4:
+            action = "no_draft_partial_signals"
+        else:
+            action = "no_eligible_topic"
+        out.update(selection=action, made=made)
+        for key in ("site", "topics", "weekly", "weeklyReason", "pages", "pagesReason", "search",
+                    "proof", "articles", "releasedMatches", "trendDays", "officialFeeds", "referencesDue"):
+            if key in data:
+                value = data[key]
+                need(type(value) is int or value in ("missing", "ready", "invalid", "blocked",
+                     "not-supplied", "no-rows", "ok", "done", "kept", "review", "observed",
+                     "different-week", "no-current-period", "baseline"), "unexpected-status")
+                out[key] = value
+    return out
+
+
+# An additional view only. Do not feed this back into weekly selection or mutate receipts.
+def prioritize(report, titles, blocked):
+    need(report["publishable"] is False and report["bulletins"]["evidenceForDrafts"] is False, "unsafe")
+    history, queries = report["pastSevenDays"], report["search"]
+    manual = set(history["manual"]) | set((queries or {}).get("manual", [])) | set(blocked)
+    news = report["bulletins"]["items"]
+    # Cross-source matches are leads. A release and an outage are never user demand.
+    devices = {}
+    for item in news:
+        for device in item["models"]:
+            record = devices.setdefault(device, {"noticeCount": 0, "manual": False, "sources": []})
+            record["noticeCount"] += 1
+            record["manual"] |= item["manual"]
+            record["sources"].extend(item["sources"])
+    for key in set(history["models"]) | set((queries or {}).get("models", [])) | devices.keys():
+        record = devices.setdefault(key, {"noticeCount": 0, "manual": False, "sources": []})
+        record["trendDays"] = len(history["models"].get(key, []))
+        record["seenInSearch"] = key in (queries or {}).get("models", [])
+        record["sources"] = sorted(set(record["sources"]))
+        record["distinctChannels"] = sum(map(bool, (record["noticeCount"], record["trendDays"],
+                                                     record["seenInSearch"])))
+    actions = []
+    # The broad cost concern overlaps the already released comparison. Other USB-C
+    # problems have different outcomes (charge, file transfer, display) and remain distinct.
+    related = {"mobile-budget": "family-data"}
+    for row in report["candidates"]:
+        key = row["topic"]
+        slug = "guide-" + related.get(key, key)
+        target = slug if slug in titles else None
+        references = [report["references"][ref] for ref in row["refs"]]
+        due = [r["url"] for r in references if r["valid"] is not True]
+        days = len(history["topics"].get(key, {}).get("problemDays", []))
+        exposure = (row["gsc"] or {}).get("problemImpressions")
+        change = (report["problemImpressionChange"] or {}).get(key)
+        if key in manual or due or related.get(key) in blocked:
+            action = "safety_or_source_review"
+        elif target:
+            action = "review_existing"
+        elif key in report["reviews"]:
+            action = "review_saved"
+        elif row["eligible"] and references:
+            action = "weekly_candidate"
+        elif days or exposure:
+            action = "check_unresolved_problem"
+        else:
+            action = "monitor"
+        actions.append({"topic": key, "intent": row["intent"], "action": action, "target": target,
+                        "problemDays": days, "problemImpressions": exposure, "impressionDelta": change,
+                        "score": row["score"], "reasons": row["reasons"], "routes": row["routes"],
+                        "references": references, "due": due})
+    actions.sort(key=lambda a: (a["action"] == "monitor", not bool(a["problemImpressions"]),
+                                -a["problemDays"], -a["score"], a["topic"]))
+    return {"dateJST": report["dateJST"], "publishable": False, "draftsCreatedByThisView": 0,
+            "observedTrendDays": len(history["observedDays"]), "feedStates": report["bulletins"]["feeds"],
+            "manualNotices": sum(bool(item["manual"]) for item in news),
+            "noticesForReviewOnly": news, "devices": devices, "actions": actions}
+
+
+def private_view(now, persist):
+    # Called after pin verification in isolated mode, never importing from the operator's PATH.
+    sys.path.insert(0, str(KIT))
+    try:
+        from insights import measure, routine, workspace
+        from insights.sitecheck import audit
+    finally:
+        sys.path.pop(0)
+    root = workspace.workspace(REVIEW)
+    with workspace.locked(root):
+        titles = audit(SITE)["titles"]
+        day = now.date()
+        _, first, last = routine.period(now)
+        saved = workspace.inventory(root)
+        _, blocked = routine.check_saved(root, saved, SITE, titles, day)
+        try:
+            queries, delta = routine.queries(root, first, last, day)
+            state = "missing" if queries is None else "matched" if queries["rows"] else "no_matching_rows"
+        except routine.ERRORS:
+            queries, delta, state = None, None, "invalid"
+        report, created = workspace.plan(root, now, titles, queries, delta, 0, persist=False)
+        need(not created, "budget")
+        view = prioritize(report, titles, blocked)
+        view["search"] = {"state": state, "start": str(first), "end": str(last),
+                          "rows": queries["rows"] if queries else None}
+        # Late Thursday exports are re-evaluated without reopening Tuesday's draft budget.
+        for source in ("weekly", "pages"):
+            try:
+                stream = routine.export(root, source)
+                if stream is None:
+                    view[source] = {"state": "missing"}
+                elif source == "weekly":
+                    week = measure.weekly(stream, day)["weeks"][0]
+                    view[source] = ({"state": "matched", "values": week} if week["to"] == str(last)
+                                    else {"state": "different_week", "through": week["to"]})
+                else:
+                    rows = measure.page_rows(stream, titles, day)
+                    articles = measure.article_week(rows, titles, first, last)
+                    count = sum((r["start"], r["end"]) == (str(first), str(last)) for r in rows)
+                    view[source] = {"state": "matched" if count else "no_matching_rows",
+                                    "rows": count, "articles": articles}
+            except routine.ERRORS:
+                view[source] = {"state": "invalid"}
+        if persist:
+            workspace.save(root / "reports" / f"review-{day}.json", view)
+        return {"queue": len(view["actions"]), "models": len(view["devices"]),
+                "existing": sum(bool(a["target"]) for a in view["actions"]),
+                "signals": state, "weeklyInput": view["weekly"]["state"],
+                "pageInput": view["pages"]["state"]}
+
+
+def output(row, now, background):
+    # Only counters and fixed status codes leave the child process. No raw query, URL or account names.
+    if background:
+        folder = plain(LOGS)
+        folder.mkdir(exist_ok=True)
+        file = folder / (now.strftime("%Y%m%d-%H%M%S-%f") + "-" + row["phase"] + ".json")
+        with file.open("x", encoding="utf-8") as handle:
+            json.dump({"startedJST": now.isoformat(), **row}, handle, sort_keys=True)
+            handle.write("\n")
+    if sys.stdout is not None:
+        print(json.dumps(row, sort_keys=True))
+
+
+def start(phase, run, background, now):
+    step = "preflight"
+    try:
+        preflight()
+        need(phase in PHASES, "phase")
+        if run:
+            need(background, "no-interactive-write")
+            need(not (6 <= now.hour < 8), "price-priority")
+            if phase == "weekly":
+                need(now.weekday() == 1, "wrong-weekday")
+        exe = Path(sys.executable).with_name("python.exe")
+        step = "cycle"
+        proc = subprocess.run(arguments(exe, phase, run), cwd=KIT,
+                              stdin=subprocess.DEVNULL, capture_output=True, timeout=235,
+                              creationflags=subprocess.CREATE_NO_WINDOW)
+        need(proc.returncode in (0, 2), "child-stopped")
+        row = summarize(phase, run, json.loads(proc.stdout), proc.returncode, now)
+        if run:
+            stamp = plain(REVIEW / "reports" / ("cycle-" + row["period"] + "-" + phase + "-status.json"))
+            need(json.loads(stamp.read_bytes()) == json.loads(proc.stdout), "receipt-difference")
+        if run or phase == "weekly":
+            try:
+                row["review"] = private_view(now, run)
+            except Exception:
+                # Never repeat an issued fetch or consume another slot for a reporting failure.
+                row["review"] = {"state": "unavailable"}
+                row["exit"] = 2
+        step = "receipt"
+        output(row, now, background)
+        return row["exit"]
+    except Exception as error:
+        reason = "timeout" if isinstance(error, subprocess.TimeoutExpired) else step + "_failed"
+        try:
+            output({"phase": phase if phase in PHASES else "invalid", "mode": "run" if run else "check",
+                    "status": "stopped", "reason": reason, "exit": 1}, now, background)
+        except (OSError, ValueError):
+            pass
+        return 1
+
+
+def main():
+    if sys.argv[1:] == ["report"] and Path(sys.executable).name.lower() == "python.exe":
+        try:
+            preflight()
+            now = datetime.now(JST)
+            need(not 6 <= now.hour < 8, "price-priority")
+            print(json.dumps(private_view(now, True), sort_keys=True))
+            return 0
+        except Exception:
+            print("report stopped", file=sys.stderr)
+            return 1
+    if len(sys.argv) != 3 or sys.argv[1] not in ("check", "run") or sys.argv[2] not in PHASES:
+        return 1
+    background = Path(sys.executable).name.lower() == "pythonw.exe"
+    return start(sys.argv[2], sys.argv[1] == "run", background, datetime.now(JST))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
