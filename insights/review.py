@@ -13,6 +13,7 @@ from .topics import RISK, SOURCES, TOOLS, TOPICS, classify, normalize
 # SHA-256 of approved *inputs for a draft only*, including source, date, scope and route metadata.
 # The actual writing material stays in a private workspace. No CLI option trusts a new digest.
 INPUTS = {
+    "android-usb": "dca3c95ecc7edf931d262038fa783c80b56e02ac57ad66e085df594fbc20c1c9",
     "family-data": "c74e14a864caa9e45a0ce9c69aee9b3717d24e12bba8e981c080f48a66d2a022",
     "hub-display": "4d062be804862983507c74474e5de17ce02127f4aa5a107160304d3bf1d5f1ba",
 }
@@ -26,6 +27,7 @@ FORBIDDEN = re.compile(
     r"(.{2,16})\1\1|[!！?？。、]{3,}|(?:todo|tbd|xxx|仮置き|要記入)"
 )
 SCOPES = {
+    "android-usb": ("Android 14", "Windows 11", "U2C-CC30NBK2"),
     "hub-display": ("DST-050BPBK", "Windows 11", "HDMI"),
     "family-data": ("Rakuten最強プラン", "povo2.0", "通話"),
 }
@@ -122,22 +124,27 @@ def rank(now, feed, queries, cards, titles, prior, manual=()):
         observed = [h for h in hits if h["topic"] == key]
         if (key in manual or any(h["risk"] for h in observed) or (recent and key in queries["manual"])):
             reasons.append("今回の関連語に安全審査が必要")
-        if key in prior:
+        published = "guide-" + key in titles
+        if published:
+            reasons.append("公開済み。再生成せず掲載内容を照合")
+        elif key in prior:
             reasons.append("下書き作成済み。改訂審査へ")
         if not set(t.routes) <= titles.keys():
             reasons.append("案内先不足")
         ready = False
-        if key in cards and not t.stop:
+        if not published and key in cards and not t.stop:
             try:
                 validate(key, cards[key], titles, today)
                 ready = True
             except (ValueError, TypeError, KeyError):
                 reasons.append("入力・根拠・重複・照合を再審査")
-        elif not t.stop:
+        elif not published and not t.stop:
             reasons.append("非公開の根拠カードなし")
         # One capped signal per channel, even when articles or queries are repeated.
         problem = bool(row and row["problemImpressions"])
         trend = any(h["problem"] for h in observed)
+        if key == "android-usb" and not (problem or trend):
+            reasons.append("公式資料だけでは作成せず、検索またはトレンドで具体的な悩みを確認")
         support = evidence and any(SOURCES[r].role in {"OSサポート", "公式FAQ"} for r in t.refs)
         demand = (8 if support else 0) + (14 if problem else 0) + (8 if trend else 0)
         domains = {urlsplit(SOURCES[r].url).netloc for r in t.refs} if evidence else set()
@@ -147,7 +154,7 @@ def rank(now, feed, queries, cards, titles, prior, manual=()):
         original = 0 if not ready else 10 + 5 * (len(cards[key]["steps"]) >= 4) + 5 * (
             cards[key]["skip"] != cards[key]["buy"] and cards[key]["note_tip"] != cards[key]["lead"])
         parts = [demand, reliability, fit, original]
-        if sum(parts) < 75 or not demand or original < 15:
+        if not published and (sum(parts) < 75 or not demand or original < 15):
             reasons.append("調査または独自の判断材料が不足")
         result.append({"topic": key, "intent": t.intent, "category": t.category, "score": sum(parts),
                        "parts": parts, "reasons": reasons, "gsc": row,

@@ -6,7 +6,7 @@ import json
 import sys
 import xml.etree.ElementTree as XML
 
-from . import measure, signals, workspace
+from . import measure, prepress, signals, workspace
 from .render import digest
 from .review import valid_sources
 from .sitecheck import audit
@@ -103,10 +103,36 @@ def queries(root, start, last, today):
     return current, signals.compare_queries(current, previous)
 
 
+def check_saved(root, saved, site, titles, today):
+    """Post-release audit only. Never change the draft validator or admit a second article."""
+    blocked, matched = [], []
+    cards = workspace.inputs(root)
+    for key, directory in saved.items():
+        slug = "guide-" + key
+        try:
+            copy = workspace.verified_copy(directory, key, cards[key],
+                                          {k: v for k, v in titles.items() if k != slug}, today)
+            if slug not in titles:
+                continue
+            title = cards[key]["title"]
+            reader, _ = prepress.proposal(key, copy, title)
+            layout = prepress.layout_inputs(key, reader)
+            body = prepress.once(layout["body"], "<h1>", '<h1 id="page-heading" tabindex="-1">')
+            page = workspace.read(workspace.checked(site / (slug + ".html")))
+            if (titles[slug] != title + " | noranamani GADGET DEALS"
+                    or page.count("<main") != 1 or page.count("</main>") != 1
+                    or '<main class="main-content">' + body + '</main>' not in page):
+                raise ValueError("released-body")
+            matched.append(key)
+        except ERRORS:
+            blocked.append(key)
+    return sorted(matched), sorted(blocked)
+
+
 def weekly_round(root, now, site, limit, run):
     week, start, last = period(now)
     today = now.date()
-    state = {}
+    state = {"measurementEnd": str(last)}
     prefix = root / "reports" / f"cycle-{week}"
 
     def process(stage, producer):
@@ -120,6 +146,7 @@ def weekly_round(root, now, site, limit, run):
             raise FileNotFoundError()
         result = measure.weekly(stream, today)
         if result["weeks"][0]["to"] != str(last):
+            state["weeklyReason"] = "different-week"
             raise ValueError("wrong-week")
         return result
 
@@ -142,18 +169,32 @@ def weekly_round(root, now, site, limit, run):
             raise FileNotFoundError()
         rows = measure.page_rows(stream, titles, today)
         if not rows or not any(last <= date.fromisoformat(r["end"]) < today for r in rows):
+            state["pagesReason"] = "no-current-period"
             raise ValueError("old-measurement")
         return rows
 
     try:
-        _, state["pages"] = process("pages", page_totals)
+        rows, state["pages"] = process("pages", page_totals)
     except FileNotFoundError:
         state["pages"] = "missing"
     except ERRORS:
         state["pages"] = "invalid"
+    if any("guide-" + k in titles for k in measure.RELEASED):
+        try:
+            articles = measure.article_week(rows if state["pages"] in ("ready", "done", "kept") else [],
+                                            titles, start, last)
+            state["articleWeeksObserved"] = sum(g["status"] == "observed" for g in articles["guides"].values())
+            if run:
+                workspace.save(prefix.with_name(prefix.name + "-articles.json"), articles)
+            state["articles"] = ("baseline" if all(v["status"] == "before-first-week"
+                                                   for v in articles["guides"].values()) else
+                                 "review" if state["articleWeeksObserved"] < len(articles["guides"]) else "observed")
+        except ERRORS:
+            state["articles"] = "invalid"
     try:
         saved = workspace.inventory(root)
-        blocked = workspace.verify(root, titles, today)[1] if saved else []
+        matched, blocked = check_saved(root, saved, site, titles, today)
+        state["releasedMatches"] = len(matched)
         state["proof"] = "review" if blocked else "ok"
         state["reviewsDue"] = len(blocked)
         state["referencesDue"] = sum(not valid_sources(TOPICS[key], today)
