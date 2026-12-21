@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+import reviewed_guides
 
 from affiliate_quality import displayable, recommendable
 from affiliate_site_audit import audit_affiliate_links
@@ -79,11 +80,17 @@ def main():
                       DOCS / "comparisons.html", DOCS / "price-drops.html",
                       DOCS / "deals.html", DOCS / "methodology.html",
                       DOCS / "privacy.html", DOCS / "charger-planner.html", *category_pages, *comparison_pages]
+    guides = reviewed_guides.available({p.name for p in rendered_pages})
+    rendered_pages.extend(DOCS / guide.filename for guide in guides)
     site_url = str(load(CONFIG / "site.json").get("site_url") or "").rstrip("/")
     if {p.name for p in DOCS.glob("comparison-*.html")} != {p.name for p in comparison_pages}:
         fail("COMPARISON_PAGE_SET_MISMATCH")
     comparison_index = (DOCS / "comparisons.html").read_text(encoding="utf-8")
     sitemap_text = (DOCS / "sitemap.xml").read_text(encoding="utf-8") if site_url else ""
+    try:
+        reviewed_guides.validate_guides(DOCS, sitemap_text, site_url, guides)
+    except (OSError, ValueError) as exc:
+        fail(str(exc) if isinstance(exc, ValueError) and str(exc).startswith('GUIDE_') else 'GUIDE_INVALID')
     for path in comparison_pages:
         if f'href="{path.name}"' not in comparison_index:
             fail("COMPARISON_INDEX_LINK_MISSING")

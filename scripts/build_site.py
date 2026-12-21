@@ -12,6 +12,7 @@ from affiliate_quality import (displayable, listing_period, merchant_promotion_c
 from sim_optimizer import SIM_STYLE, sim_page
 from product_selector import MAX_PER_CATEGORY, SELECTOR_STYLE, selector_page
 import charger_planner
+import reviewed_guides
 from price_freshness import decorate
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -339,6 +340,8 @@ def layout(site: dict, title: str, body: str, description: str = "",
             )
         tools += '</nav>'
         body = body.replace("</section>", "</section>" + tools, 1) if "</section>" in body else body + tools
+    if site.get("_guides"):
+        body += reviewed_guides.related(canonical_file, site["_guides"])
     tool_jsonld = free_tool_schema(site, active_page, canonical_file,
                                     description or str(site.get("tagline") or ""))
     category_queries = load(CONFIG / "queries.json", [])
@@ -596,6 +599,10 @@ def main() -> None:
     site["_comparison_parents"] = {
         comparison_filename(row["spec"]["id"]): row["parent"]["id"] for row in comparison_pages
     }
+    site["_guides"] = reviewed_guides.available({
+        "sim-optimizer.html", "product-selector.html", *site["_comparison_parents"],
+        *(category_filename(key) for key in category_by_id),
+    })
     selector = selector_page(products, display_clock, product_card,
                              comparisons=[row["spec"] for row in comparison_pages])
     site["_selector_categories"] = {k for k in category_by_id if f'<option value="{k}">' in selector}
@@ -841,6 +848,7 @@ def main() -> None:
                page_css=SELECTOR_STYLE),
         encoding="utf-8")
 
+    reviewed_guides.write_guides(DOCS, site, layout)
     (DOCS / "feed.json").write_text(json.dumps({"updatedAt": products.get("updatedAt"), "deals": deals[:20], "priceDrops": price_drop_items[:20]}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     site_url = str(site.get("site_url") or "").rstrip("/")
     robots = "User-agent: *\nAllow: /\n"
@@ -852,6 +860,7 @@ def main() -> None:
         pages = ["index.html", "categories.html", "comparisons.html", "price-drops.html", "deals.html", "methodology.html", "privacy.html", "sim-optimizer.html", "product-selector.html", charger_planner.FILENAME]
         pages += [category_filename(str(cat.get("id") or "")) for cat in products.get("categories", [])]
         pages += [comparison_filename(str(row["spec"].get("id") or "")) for row in comparison_pages]
+        pages += [guide.filename for guide in site["_guides"]]
         urls = "".join(f"<url><loc>{esc(site_url + '/' + p)}</loc></url>" for p in pages)
         sitemap = f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>'
         (DOCS / "sitemap.xml").write_text(sitemap, encoding="utf-8")
