@@ -55,7 +55,8 @@ def render(key, card, titles, today):
     until = min(r.until for r in refs)
     url = canonical("guide-" + key)
     parts, notes = [], []
-    heading = "映像の切り分け" if key == "hub-display" else "通信費の見直し"
+    heading = {"hub-display": "映像の切り分け", "family-data": "通信費の見直し",
+               "android-usb": "USBでの写真転送"}[key]
     for i, (q, check, yes, no, ref) in enumerate(card["steps"], 1):
         index = t.refs.index(ref) + 1
         parts.append(f"""<details open><summary><strong>{i:02d}</strong>{e(q)}</summary>

@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock, patch
 
-from insights import measure, review, routine, signals, workspace
+from insights import measure, prepress, review, routine, signals, workspace
 from scripts import test_insights as f
 from scripts.test_bulletins import rdf, item
 
@@ -58,6 +58,95 @@ class Rounds(f.StaticFixture):
         self.assertEqual(workspace.inventory(self.private), {})
         self.assertEqual(list(self.reports.iterdir()), [])
         self.assertEqual(list((self.private / "observations").iterdir()), [])
+
+    def test_released_copy_requires_exact_sole_main_preserves_other_conflicts_and_expiry(self):
+        self.weekly()
+        saved = workspace.inventory(self.private)
+        key = f.KEY
+        card = workspace.inputs(self.private)[key]
+        draft = workspace.verified_copy(saved[key], key, card, f.TITLES, f.TODAY)
+        page, _ = prepress.proposal(key, draft, card["title"])
+        body = prepress.layout_inputs(key, page)["body"].replace("<h1>", '<h1 id="page-heading" tabindex="-1">')
+        expected = '<main class="main-content">' + body + '</main>'
+        slug = "guide-" + key
+        titles = {**f.TITLES, slug: card["title"] + " | noranamani GADGET DEALS"}
+        path = self.root / (slug + ".html")
+
+        def audit(changes=None, day=f.TODAY):
+            return routine.check_saved(self.private, saved, self.root, {**titles, **(changes or {})}, day)
+
+        path.write_bytes(expected.encode())
+        self.assertEqual(audit(), ([key], []))
+        self.assertIn(key, workspace.verify(self.private, titles, f.TODAY)[1])
+        self.assertIn(key, audit({"another": card["title"]})[1])
+        self.assertIn(key, audit({slug: "incorrect"})[1])
+        self.assertIn(key, audit(day=f.TODAY + timedelta(days=30))[1])
+        for bad in (expected.replace(card["lead"], "other"), expected + expected,
+                    expected.replace("</main>", "<p>extra</p></main>"), expected.replace('data-guide=', 'data-x=')):
+            path.write_bytes(bad.encode())
+            self.assertIn(key, audit()[1])
+        path.write_bytes(expected.encode())
+        (saved[key] / "note.md").write_bytes(b"changed")
+        self.assertIn(key, audit()[1])
+
+    def test_android_needs_relevant_demand_and_reviewed_card_even_with_official_faq(self):
+        key, now = "android-usb", f.NOW + timedelta(days=4)
+        card = f.example(key)
+        card["title"] = "Androidの写真をUSBで転送できないときの確認"
+        card["note_title"] = "Androidの写真がPCに出ないときのUSB接続確認"
+        card["steps"][-1][-1] = "transfer"
+        workspace.save(self.folder / (key + ".json"), card)
+        group = {key: review.fingerprint(key, card)}
+        with patch.dict(review.INPUTS, group, clear=True):
+            _, made = workspace.plan(self.private, now, f.TITLES, limit=1, persist=False)
+            self.assertEqual(made, [])
+            def search(phrase):
+                return signals.read_queries(StringIO(f.GSC + phrase + ",0,6\n"), f.START, f.END, now.date())
+            for label in ("Android USB 充電だけ 発熱", "Android Auto 車載", "Android USB", "写真 転送"):
+                self.assertEqual(workspace.plan(self.private, now, f.TITLES, search(label),
+                                                limit=1, persist=False)[1], [])
+            current = search("Android USB 写真が転送できない")
+            report, made = workspace.plan(self.private, now, f.TITLES, current, limit=1, persist=False)
+            self.assertEqual(made, [key])
+            self.assertIs(report["publishable"], False)
+            copy = workspace.verified_copy(workspace.inventory(self.private)[key], key, card, f.TITLES, now.date())
+            self.assertIn("USBでの写真転送", copy["site.html"])
+            self.assertIn("guide_android_usb", copy["note.md"])
+            self.assertEqual(workspace.plan(self.private, now, f.TITLES, current, limit=1, persist=False)[1], [])
+            with self.assertRaisesRegex(ValueError, "evidence-required"):
+                review.validate(key, card, f.TITLES, now.date() + timedelta(days=14))
+
+    def test_campaign_page_destination_and_sales_have_separate_scopes(self):
+        day = f.TODAY + timedelta(days=3)
+        end = day + timedelta(days=6)
+        titles = {**f.TITLES, "guide-family-data": "fam", "guide-hub-display": "hub"}
+        span = str(day) + "," + str(end) + ","
+        values = ["/guide-family-data,owner-excluded,views,8", "/guide-family-data,owner,views,9",
+                  "/noranamani-gadget-deals/guide-family-data,unknown,views,1",
+                  "campaign/guide_family_data,unknown,noteSessions,2",
+                  "/sim-optimizer,unknown,sim_tool_used,3", "/sim-optimizer,unknown,sim_service_click,1",
+                  "id-mapped/sim-optimizer,rakuten,orders,1", "site,rakuten,confirmedYen,30"]
+
+        def parse(seq):
+            csv = f.MEASURES + "".join(span + x + "\n" for x in seq)
+            return measure.page_rows(StringIO(csv), titles, end + timedelta(days=1))
+
+        data = measure.article_week(parse(values), titles, day, end)
+        family = data["guides"]["guide-family-data"]
+        self.assertEqual([r["metrics"] for r in family["onPage"]], [{"views": 8}])
+        self.assertEqual(family["noteCampaign"][0]["metrics"], {"noteSessions": 2})
+        self.assertEqual(data["guides"]["guide-hub-display"]["status"], "no-rows")
+        self.assertNotIn("confirmedYen", str(data))
+        self.assertNotIn("orders", str(family))
+        self.assertIn("orders", str(data["destinations"]["sim-optimizer"]))
+        self.assertIn("sim_tool_used", str(data["destinations"]["sim-optimizer"]))
+        self.assertEqual(measure.article_week([], titles, day - timedelta(days=7),
+                                             end - timedelta(days=7))["guides"]["guide-family-data"]["status"],
+                         "before-first-week")
+        for bad in ["campaign/guide_family_data,unknown,views,1", "campaign/private,unknown,noteSessions,1",
+                    "campaign/guide_family_data,unknown,orders,1", "campaign/guide_family_data,rakuten,orders,1"]:
+            with self.assertRaises(ValueError):
+                parse([bad])
 
     def test_daily_attempt_once_each_failure_isolated_next_day_independent(self):
         def temporary(previous, *, source):
