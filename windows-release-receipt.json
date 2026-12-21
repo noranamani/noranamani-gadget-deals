@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "runId": 50684579248,
+  "runId": 50702424708,
   "files": {
     "_headers": "164636af065f375a933f81f86b604920aac2a795a627290f534d8567df38de41",
     "assets/style.css": "579c05de429e2a9e2eaa7e23edb6aa256f6229bb04c2b2469bea4bf7ef344ed8",
@@ -14,7 +14,7 @@
     "category-portable-ssd.html": "54be1d9cb591cffbb30ed1fa4f7e264c140c04c2222eb9faf713e390fa5fe9ec",
     "category-power-bank.html": "7382928090cde7505926308f0208106679d830d0682ed59fae124dd1629cfd40",
     "category-usb-c-cable.html": "a0a05fd66586a38d5a4791c4a3d624bf2b0d1927f0a0dd4bbd4079a8930b6f02",
-    "category-usb-c-hub.html": "c0e07676b47943b969ee31d4454b476b18fec4077d8d6f61607c966744e6b801",
+    "category-usb-c-hub.html": "055b48f0bf6f88904147de607c732141e164f1cff12e6206ea8666fe38f5345c",
     "category-usb-charger.html": "2ec8c358cac2f398566345b7d48fc558d2a3432218ba4e41784fd1563220834b",
     "category-wireless-charger.html": "4a6c3bd26253fc888e61f0e7b6ab3a44f5e564f04ab563eb4db8203dbc01c4a1",
     "charger-planner.html": "f72fecb01bd8a5750c8deeec92252bb3b22168743e48fcf7cb3bcf51389f2aad",
@@ -24,7 +24,7 @@
     "comparison-microsd-256gb.html": "3fdcef0be9442ad745c53ed32f1be6102e1351c565469a04cd542be499f52449",
     "comparison-microsd-512gb.html": "e77ad80e81c7d95f58b2a942ba6c092a6c171ccd205e272661e95ecf231a4be6",
     "comparison-mobile-router-5g.html": "1c6685b43140c04e97bc30a9d55af98b33ee9b1a2bfeae484e979e227cf31e75",
-    "comparison-mobile-router-simfree.html": "e07dd76e2559a1155cf31e5eec562250dba4261a4595fab2ee37d4b945cf1890",
+    "comparison-mobile-router-simfree.html": "68dd890b7e830e099d43f64bd8522a045be5f2f37ba53fb33a6427daddd1b8ae",
     "comparison-usb-charger-100w.html": "b7dab53ffd1d96c9a001ecccd00b3bff081357f4b5a38ed2e036ee998f9d259d",
     "comparison-usb-charger-65w.html": "da41756b699c012a70d7e50cf9f83613ba2d64d528ec8103137952431138bbb0",
     "comparison-wireless-carplay.html": "26d06a6bef9d6ccd79c29974ece5c5010482ab4f9d370d3402423d2d3a4fb042",
@@ -33,14 +33,16 @@
     "comparisons.html": "7d9d71bc8facdb61a489ae58beb8378e7a28df1eaf06768116f1daebc2e5719c",
     "deals.html": "38706d057254197f3d9d69f6e357b0e9220bd2df5acdd34a2ad42bd126965b24",
     "feed.json": "2ab8bb3c253db93a6583dbb2363cf776134a93d5b93e0d3aef3ef18d12a191f9",
-    "index.html": "b4bebce843a692d6ca915c3299429f2eb3e428270f6ac8744e408c0c13850077",
+    "guide-family-data.html": "90e0a1d63a332f55c4882839b9bb67cbce79a15cb5601dfa3781fcf250ba9f14",
+    "guide-hub-display.html": "da69ebeda2688362ce949cd41e7237ee5b25d098457cae1c6b24dfa7c7cef01f",
+    "index.html": "03dc80c706f186d367a0fec077235fdb8a878e2f668224c1a038b0f14ff8f84d",
     "methodology.html": "38796e614c0831aeeb27407a67cf93c00d64bb5c2efffc24450980c8c88b6cb1",
     "price-drops.html": "27fd8fe75fcaefeeb3ed3044ae486818ad411ea9d9287a5fa3b5bca1d2ba719e",
     "privacy.html": "4578aa34c5904ac0e55a9ac9a56ede73023f6f8e432ffd9e937b77da10c32984",
-    "product-selector.html": "d94ae463063bc3fd3ce50ef886b62b9f9919e723d8b54c59700a6ebe29fcf9bf",
-    "release-status.json": "418882c49c9a4c0771faa87f1a52dac55257a5a551a9276fdecc2345ac06110a",
+    "product-selector.html": "766bfe70072c289f6d0494c2c5aeb7d1d086c00e76b1e17289f750edcd2a8d34",
+    "release-status.json": "6affe22ca60f378ea06d706e88d27e280c987fcf084ed34039519ea7586f565d",
     "robots.txt": "a452e5c6c51b54147199c08603f6235a57c424bce894118649d60b50aa3b9dc5",
-    "sim-optimizer.html": "c758821e8fca1ef560608a433bb7210bd31f2c9b87f449d7e26f8e111a276409",
-    "sitemap.xml": "1fc371ecbe5bc5855552b79a4e419205a1cb7354630c5f991494830e51f18967"
+    "sim-optimizer.html": "471b90e4cbbf81ed75c302c0cae59d9d105f2dbace49d115f0ee37c214fe04a3",
+    "sitemap.xml": "59be3c171a3a01daadeaf02624c1cac50b225c54e7ab2d5c0156efa6c945ccc7"
   }
 }
