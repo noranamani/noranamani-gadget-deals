@@ -41,6 +41,18 @@ class ProductSelectorTests(unittest.TestCase):
         self.assertNotIn("c:variant", codes)
         self.assertNotIn("c:unsafe", codes)
         self.assertEqual(codes[0], "c:11")
+        self.assertIn("c:0", codes)
+
+    def test_affordable_and_reviewed_options_survive_score_cut_without_touching_history(self):
+        data = self.snapshot()
+        items = data["categories"][0]["items"]
+        for i, row in enumerate(items[:12]):
+            row["reviewCount"] = [0, 10, 50, 100, 500][i] if i < 5 else 1
+        before = repr(data)
+        result = selected_products(data, datetime.now(timezone.utc))
+        self.assertEqual(len(result), MAX_PER_CATEGORY)
+        self.assertTrue({"c:" + str(n) for n in [0, 1, 2, 3, 4, 11]} <= {item["code"] for _, _, item in result})
+        self.assertEqual(repr(data), before)
 
     def test_markup_and_ad_disclosure(self):
         def render(row, **kwargs):
@@ -51,7 +63,8 @@ class ProductSelectorTests(unittest.TestCase):
         p.feed(content)
         for id_ in ("selector-grid", "selector-reset", "selector-category",
                     "selector-price", "selector-reviews", "selector-order",
-                    "selector-count", "selector-empty"):
+                    "selector-count", "selector-empty", "selector-pair", "selector-see-low",
+                    "selector-see-many", "selector-difference"):
             self.assertIn(id_, p.ids)
         self.assertIn('value="usb-charger"', content)
         self.assertIn("市場全体の最安値ではありません", content)
@@ -79,6 +92,17 @@ assert.deepEqual(choose(rows,{...filter,order:'reviews'}).map(x=>x.id),['two','o
 assert.deepEqual(choose(rows,{...filter,order:'drop'}).map(x=>x.id),['three','one','two']);
 assert.deepEqual(choose(rows,{...filter,maxPrice:10}).map(x=>x.id),[]);
 assert.throws(()=>choose(rows,{...filter,maxPrice:-1}),/予算上限/);
+assert.throws(()=>choose(rows,{...filter,maxPrice:12.5}),/予算上限/);
+const compare = module.exports.compareVisible;
+assert.deepEqual(compare(rows,'all'),[]);
+assert.deepEqual(compare(rows,'usb'),[]);
+assert.deepEqual(compare([],'usb'),[]);
+const selection=choose(rows,{...filter,category:'usb'});
+assert.deepEqual(compare(selection,'usb').map(i=>i.id),['two']);
+selection[0].reviews=200;
+assert.deepEqual(compare(selection,'usb').map(i=>i.id),['two','one']);
+assert.deepEqual(compare(selection.reverse(),'usb').map(i=>i.id),['two','one']);
+assert.deepEqual(compare(choose(rows,{...filter,category:'usb',maxPrice:500}),'usb').map(i=>i.id),['two']);
 console.log('Product filtering checks passed');
 """
         run = subprocess.run(["node", "-e", SELECTOR_JS + "\n" + code],

@@ -29,7 +29,18 @@ background:var(--soft,#eef5fb);color:#10598f;font-size:.92rem;font-weight:700;bo
 .selector-count {font-weight:850;color:#126a97}
 .selector-reset {font:inherit;background:white;color:var(--accent,#2563eb);border:1px solid #98b4c9;padding:8px 15px;border-radius:9px;cursor:pointer;font-weight:750}
 .selector-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px}
-.selector-item {min-width:0}
+.selector-item {min-width:0;scroll-margin-block:150px 24px}
+.selector-item:focus {outline:3px solid #0b7568;outline-offset:3px;border-radius:15px}
+.selector-pair {margin:14px 0;padding:14px;background:#f0f8f6;border:1px solid #cadee0;border-radius:14px;color:#123448}
+.selector-pair h3 {font-size:1rem;margin:0 0 .55rem}
+.selector-pair [hidden],.selector-pair[hidden] {display:none!important}
+.selector-pair-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px}
+.selector-pair button {background:white;color:#064c67;text-align:left;padding:12px;font:inherit;font-size:.9rem;
+  border:1px solid #9fbab8;cursor:pointer;min-height:44px;line-height:1.55;border-radius:10px;overflow-wrap:anywhere}
+.selector-pair button:hover {border-color:#0b7568}
+.selector-pair button:focus-visible {outline:3px solid #0b7568;outline-offset:1px}
+.selector-pair b {display:block;font-weight:800;font-size:1.12rem;letter-spacing:.01em;font-variant-numeric:tabular-nums}
+.selector-pair p {font-size:.86rem;line-height:1.65;margin:.65rem 0 0}
 .selector-item .product-card {height:100%}
 .selector-item[hidden] {display:none!important}
 .selector-empty {background:var(--card,#fff);border:1px solid var(--line,#ddd);border-radius:12px;padding:20px}
@@ -46,8 +57,8 @@ SELECTOR_JS = r"""
   function choose(items, filters) {
     if (!Array.isArray(items)) throw new Error("商品一覧が不正です");
     var price = filters.maxPrice;
-    if (price !== null && (!Number.isFinite(price) || price < 0 || price > 10000000)) {
-      throw new Error("予算上限は0〜1,000万円で入力してください。");
+    if (price !== null && (!Number.isInteger(price) || price < 0 || price > 10000000)) {
+      throw new Error("予算上限は0〜1,000万円の整数で入力してください。");
     }
     var reviewFloor = Number(filters.minReviews || 0);
     if (![0,10,50,100].includes(reviewFloor)) {
@@ -67,7 +78,17 @@ SELECTOR_JS = r"""
       return d || a.index-b.index;
     });
   }
-  if (typeof module!=="undefined" && module.exports) module.exports.choose=choose;
+  function compareVisible(chosen, category) {
+    if (!category || category==="all" || !chosen.length ||
+        chosen.some(function(r){return r.category!==category;})) return [];
+    var low=chosen.slice().sort(function(a,b){return a.price-b.price || b.reviews-a.reviews || a.index-b.index;})[0];
+    var many=chosen.slice().sort(function(a,b){return b.reviews-a.reviews || a.price-b.price || a.index-b.index;})[0];
+    return many===low ? [low] : [low,many];
+  }
+  if (typeof module!=="undefined" && module.exports) {
+    module.exports.choose=choose;
+    module.exports.compareVisible=compareVisible;
+  }
   if (typeof document==="undefined") return;
   function get(id){return document.getElementById(id);}
   var usageReported = false;
@@ -103,10 +124,38 @@ SELECTOR_JS = r"""
     if (typeof window.addEventListener==="function") {
       window.addEventListener("hashchange",function(){if (applyShortcut()) update();});
     }
+    var pair=[];
+    ["low","many"].forEach(function(key,i){
+      var button=get("selector-see-"+key);
+      if (button) button.addEventListener("click",function(){
+        var row=pair[i];
+        if (row && !row.element.hidden) {
+          row.element.focus({preventScroll:true});
+          row.element.scrollIntoView({block:"start",behavior:"instant"});
+        }
+      });
+    });
+    function showPair(chosen,category){
+      var panel=get("selector-pair");
+      if (!panel) return;
+      pair=compareVisible(chosen,category);
+      panel.hidden=pair.length===0;
+      if (!pair.length) return;
+      get("selector-see-many").hidden=pair.length<2;
+      pair.forEach(function(row,i){
+        var key=i?"many":"low";
+        get("selector-value-"+key).textContent=row.price.toLocaleString("ja-JP")+"円 ・ "+row.reviews.toLocaleString("ja-JP")+"件";
+        get("selector-shipping-"+key).textContent=row.element.dataset.included==="yes"?"送料無料の表示":"送料を要確認";
+      });
+      get("selector-difference").textContent=pair.length===2
+        ? "レビュー件数が多い方の表示価格は "+(pair[1].price-pair[0].price).toLocaleString("ja-JP")+"円高くなります。"
+        : chosen.length===1?"この条件で表示できる候補は1件です。":"表示価格が低い候補は、レビュー件数も最多です。";
+    }
     function update() {
       var raw=get("selector-price").value.trim();
       var filters={category:get("selector-category").value,
-        maxPrice:raw===""?null:Number(raw),
+        maxPrice:get("selector-price").validity && get("selector-price").validity.badInput ? NaN :
+          raw===""?null:Number(raw),
         minReviews:Number(get("selector-reviews").value),
         order:get("selector-order").value};
       var guides=get("selector-guides");
@@ -117,11 +166,13 @@ SELECTOR_JS = r"""
       }
       try {
         var chosen=choose(items,filters);
+        showPair(chosen,filters.category);
         cards.forEach(function (c){c.hidden=true;});
         chosen.forEach(function (row){row.element.hidden=false;grid.appendChild(row.element);});
         get("selector-count").textContent=chosen.length+"件を表示中（掲載候補"+items.length+"件）";
         get("selector-empty").hidden=chosen.length!==0;
       } catch(e) {
+        showPair([],"all");
         cards.forEach(function(c){c.hidden=true;});
         get("selector-empty").hidden=false;
         get("selector-count").textContent=e.message;
@@ -168,14 +219,26 @@ def selected_products(products, now):
         ordered = sorted(unique.values(), key=lambda x: (
             -float(x.get("score") or 0), -int(x.get("reviewCount") or 0),
             int(x.get("price") or 0), str(x.get("code") or "")))
-        for item in ordered:
-            code = str(item.get("code") or "")
-            if code in seen:
-                continue
-            selected.append((cat_id, label, item))
-            seen.add(code)
-            if sum(x[0] == cat_id for x in selected) >= MAX_PER_CATEGORY:
+        available = [i for i in ordered if i["code"] not in seen and int(i.get("price") or 0) > 0]
+        if not available:
+            continue
+        # A score-only shortlist could show no match for an affordable product.
+        # Retain the lowest display price for each offered review threshold,
+        # plus the most-reviewed option. Fill free slots in original score order.
+        by_cost = sorted(available, key=lambda i: (int(i["price"]), -int(i.get("reviewCount") or 0)))
+        keep = {max(by_cost, key=lambda i: int(i.get("reviewCount") or 0))["code"]}
+        for minimum in (0, 10, 50, 100):
+            entry = next((i for i in by_cost if int(i.get("reviewCount") or 0) >= minimum), None)
+            if entry:
+                keep.add(entry["code"])
+        for item in available:
+            if len(keep) >= MAX_PER_CATEGORY:
                 break
+            keep.add(item["code"])
+        for item in available:
+            if item["code"] in keep:
+                selected.append((cat_id, label, item))
+                seen.add(item["code"])
     return selected
 
 
@@ -214,7 +277,8 @@ def selector_page(products, now, card_renderer, *, comparisons=None):
         for cat_id, name in categories
     )
     cards = "".join(
-        f'<div class="selector-item" data-category="{_safe(cat_id)}">'
+        f'<div class="selector-item" data-category="{_safe(cat_id)}" tabindex="-1" '
+        f'data-included="{"yes" if item.get("postageIncluded") else "check"}">'
         + card_renderer(item, sort_order=index, placement="selector")
         + "</div>"
         for index, (cat_id, _name, item) in enumerate(rows)
@@ -225,8 +289,10 @@ def selector_page(products, now, card_renderer, *, comparisons=None):
         '<section class="hero compact"><p class="eyebrow">無料ツール / 条件で探す</p>'
         '<h1>ガジェット選定・価格比較ツール</h1>'
         '<p>予算とレビュー件数で商品を絞り込み、価格・比較スコア・値下がり率を見比べられます。</p>'
+        '<p>カテゴリを選ぶと、予算内で表示価格が低い商品とレビュー件数が多い商品を比べられます。</p>'
         '<p class="selector-disclaimer">楽天市場APIから収集した掲載商品のうち、'
         f'条件を確認できる候補を各カテゴリ最大{MAX_PER_CATEGORY}件表示します。'
+        'レビュー件数の各条件で表示価格が低い商品と件数が多い商品を含め、残りは比較スコア順で選びます。'
         '当サイト内での比較であり市場全体の最安値ではありません。'
         '商品仕様・クーポン条件・表示価格・送料は、購入前に販売ページで確認してください。'
         'このページには楽天アフィリエイトリンクが含まれます。</p></section>'
@@ -250,6 +316,16 @@ def selector_page(products, now, card_renderer, *, comparisons=None):
         '<div class="selector-results"><p id="selector-count" class="selector-count" '
         'role="status" aria-live="polite">候補を読み込み中</p>'
         '<button id="selector-reset" class="selector-reset" type="button">条件を初期化</button></div>'
+        '<section class="selector-pair" id="selector-pair" hidden aria-labelledby="selector-pair-title">'
+        '<h3 id="selector-pair-title">絞り込んだ候補を一覧内で見比べる</h3>'
+        '<div class="selector-pair-grid">'
+        '<button id="selector-see-low" type="button">表示価格が低い候補を見る ↓'
+        '<b id="selector-value-low"></b><span id="selector-shipping-low"></span></button>'
+        '<button id="selector-see-many" type="button">レビュー件数が多い候補を見る ↓'
+        '<b id="selector-value-many"></b><span id="selector-shipping-many"></span></button></div>'
+        '<p id="selector-difference" role="status"></p>'
+        '<p>取得時の掲載価格で比べています。送料や選んだ仕様で総額が変わります。'
+        'レビュー件数は品質や機器との相性を保証しません。</p></section>'
         f'{guides}</section>'
         '<div id="selector-grid" class="selector-grid">'
         + cards + '</div>'

@@ -4,6 +4,7 @@ from __future__ import annotations
 import html
 import json
 import re
+from unicodedata import normalize
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -69,13 +70,20 @@ def comparison_filename(comparison_id: str) -> str:
 
 
 def item_matches_comparison(item: dict, spec: dict) -> bool:
-    text = str(item.get("name") or "").lower()
+    text = normalize("NFKC", str(item.get("name") or "")).casefold()
+    slug = str(spec.get("id") or "")
+    # Substring matches confuse a prepaid 5GB data allowance and 5GHz Wi-Fi with 5G service.
+    if slug == "mobile-router-5g" and not re.search(r"(?<![0-9.])5g(?![a-z0-9]|帯|ヘルツ|バイト)", text):
+        return False
+    unit = re.fullmatch(r"(?:usb-charger|microsd)-([0-9]+)(w|gb)", slug)
+    if unit and not re.search(r"(?<![0-9.])" + unit[1] + r"\s*" + unit[2] + r"(?![a-z0-9]|/s)", text):
+        return False
     for group in spec.get("includeAnyGroups", []):
-        terms = [str(term).lower() for term in group if str(term).strip()]
+        terms = [normalize("NFKC", str(term)).casefold() for term in group if str(term).strip()]
         if terms and not any(term in text for term in terms):
             return False
     for term in spec.get("excludeAny", []):
-        if str(term).lower() in text:
+        if normalize("NFKC", str(term)).casefold() in text:
             return False
     return True
 
@@ -473,6 +481,83 @@ color:#10598f;border-radius:10px;font-size:.92rem;font-weight:700}
 """
 
 
+# Compare intended use before the first merchant table. These are questions for
+# the reader, not inferred product capabilities or promotional claims.
+DECISIONS = {
+    "usb-charger": ("PCとスマホを同時に充電するなら何W？",
+                    "1台ならその端末の必要出力を、2台以上なら同時使用時の配分表も確認します。",
+                    "1ポートの最大値だけで選ぶと、複数台では必要な出力に届かない場合があります。"),
+    "wireless-charger": ("机に置くなら平置きとスタンドのどちら？",
+                         "充電中に画面を見るなら角度と置く向き、持ち歩くなら折りたたんだ厚さを比べます。",
+                         "ケースを付けたまま使えるか、必要な電源アダプターが別売りかで総額が変わります。"),
+    "microsd": ("256GBと512GB、容量を増やす前に見るところは？",
+                "機器の説明書で使える容量とカードの規格を確認し、残したいデータ量に合わせます。",
+                "小容量を選択したときの価格で大容量を比べないよう、同じ容量を選んで送料も確認します。"),
+    "car-charger": ("後席でも充電するなら、出力と配線のどちらを先に見る？",
+                    "乗る人数と使う端子を書き出し、必要なケーブルの長さと同時使用時の出力を照合します。",
+                    "車両側のソケット条件を確認できない場合や操作の妨げになる場合は取り付けを見送ります。"),
+    "car-phone-holder": ("手持ちのスマホケースのまま固定できる？",
+                         "ケース込みの幅・重さと固定方法を確認し、充電しながら使うなら端子の位置も比べます。",
+                         "視界や操作を妨げずに取り付けられる場所を確かめてから、別売りの固定具も含めて比較します。"),
+    "carplay-android-auto": ("今の車で無線アダプターを使える？",
+                             "車種だけで判断せず、搭載機器の型番、スマホのOS、有線接続の対応条件を照合します。",
+                             "まず手元のケーブルで接続を確認します。変換機器だけで未対応の機能を追加できるとは限りません。"),
+    "dashcam": ("前後カメラの取り付けまで含めるといくら？",
+                "本体価格に配線や取付工賃、必要な記録カードを加え、同じ録画範囲で比較します。",
+                "駐車中にも使うなら、必要な追加部品と取り付け条件の見積もりを先に確認します。"),
+    "mobile-router": ("端末を買い切る場合も通信費はかかる？",
+                      "使う予定の月数を決め、本体代と初回の通信費、追加データ料金の合計で比べます。",
+                      "付属データの有効期限と追加方法を確認し、手元の回線で足りる場合は端末代も含めて再検討します。"),
+    "power-bank": ("通勤用か旅行用か、持ち運べる重さは？",
+                   "普段の不足分を補うなら重さと端子を、複数台なら同時出力と本体の充電時間も比べます。",
+                   "容量表記だけでスマホの充電回数は決まりません。手元のケーブルと必要な出力を確認します。"),
+    "usb-c-cable": ("充電、データ転送、映像出力のどれに使う？",
+                    "充電なら対応電力、保存機器なら転送規格、画面を映すなら映像対応の明記を確認します。",
+                    "端子の形だけで機能を決めず、接続する両方の機器が目的に対応しているかも確認します。"),
+    "usb-c-hub": ("HDMIと充電を同時に使えるハブを選ぶには？",
+                  "PC側の映像出力と必要な解像度を確認し、給電も使うならPCに渡せる電力を比べます。",
+                  "ハブの入力電力とPCに供給できる電力は分けて確認します。電源や映像ケーブルの別売りにも注意してください。"),
+    "portable-ssd": ("外付けSSDをバックアップ用に選ぶなら？",
+                     "保存したいデータ量を確認し、同じ容量・保証条件で本体の価格を比較します。",
+                     "端子と転送規格はPC・SSD・ケーブルの3点を照合します。収納ケースだけの販売や容量選択にも注意してください。"),
+}
+
+COMPARISON_NOTES = {
+    "usb-charger-65w": ("65Wで足りる場合と、100Wも比べたい場合",
+                         "45Wと20Wなら合計65Wです。65Wと20Wを同時に使うなら合計85Wなので、上の出力計算で必要な配分を確認します。",
+                         "usb-charger-100w", "100Wクラスも比較"),
+    "usb-charger-100w": ("100Wに上げる前に確認すること",
+                          "必要な同時出力が合計65W以内で各ポートの配分も合えば、65Wクラスも候補です。100W表記だけで各端子に100W出るとは判断できません。",
+                          "usb-charger-65w", "65Wクラスも比較"),
+    "microsd-256gb": ("256GBの価格を見比べる手順",
+                       "商品名に複数の容量がある場合は、256GBを選び直した合計額を確認します。512GBと比較する場合は、同じ規格での価格差を見ます。",
+                       "microsd-512gb", "512GBの掲載状況を見る"),
+    "microsd-512gb": ("512GBは256GBを2枚買うより安い？",
+                       "512GBを選んだ総額と、256GBを2枚注文した場合の総額を比べます。機器の容量上限や、途中でカードを入れ替えられるかも確認します。",
+                       "microsd-256gb", "256GBの掲載状況を見る"),
+    "mobile-router-5g": ("5G対応と5GB付きの違いは？",
+                          "5Gは通信方式、5GBはデータ量の表記です。端末の型番から対応回線と周波数帯を確認し、容量や利用期限は別に比べます。",
+                          "mobile-router-simfree", "SIMフリーの条件で比較"),
+    "mobile-router-simfree": ("手持ちのSIMで使える？",
+                               "端末の対応周波数と回線事業者の動作確認情報を照合します。データ付き商品を選ぶ場合は、付属分が切れた後の費用も確認します。",
+                               "mobile-router-5g", "5G表記の候補を確認"),
+}
+
+
+def decision_block(category="", comparison="", links=()):
+    if comparison in COMPARISON_NOTES:
+        heading, advice, peer, label = COMPARISON_NOTES[comparison]
+        path = comparison_filename(peer)
+        trail = (f'<p><a class="category-chip" data-guide="comparison" href="{path}">{esc(label)}</a></p>'
+                 if path in links else "")
+        return f'<section class="guide-box"><h2>{esc(heading)}</h2><p>{esc(advice)}</p>{trail}</section>'
+    if category in DECISIONS:
+        heading, fit, caution = DECISIONS[category]
+        return (f'<section class="guide-box"><h2>{esc(heading)}</h2><p>{esc(fit)}</p>'
+                f'<p><strong>購入前に</strong>　{esc(caution)}</p></section>')
+    return ""
+
+
 def home_choices(categories):
     """Guidance for existing destinations only. No new article, offer, or model claim."""
     cards = [
@@ -686,6 +771,8 @@ def main() -> None:
         sort_toolbar = '''<div class="sort-toolbar"><span>並べ替え</span><div class="sort-buttons"><button type="button" class="active" data-sort="default">おすすめ順</button><button type="button" data-sort="score">比較スコア順</button><button type="button" data-sort="price">価格が安い順</button><button type="button" data-sort="reviews">レビュー件数順</button><button type="button" data-sort="drop">値下がり順</button></div></div>'''
         breadcrumb = f'''<nav class="breadcrumb" aria-label="パンくず"><a href="index.html">ホーム</a><span>›</span><a href="comparisons.html">条件別比較</a><span>›</span><span>{esc(spec.get('name'))}</span></nav>'''
         body = f'''{breadcrumb}<section class="hero compact category-hero"><p class="eyebrow">条件別比較</p><h1>{esc(spec.get('name'))}を比較</h1><p>{esc(spec.get('summary'))}</p><div class="stats"><span>価格比較 {len(comparable_items)}件</span>{f'<span>価格比較対象外 {len(variant_items)}件</span>' if variant_items else ''}<span>親カテゴリ <a href="{esc(category_filename(str(parent.get('id') or '')))}">{esc(parent.get('name'))}</a></span><span>最終更新 {esc(updated)}</span></div></section><section class="guide-box"><h2>選ぶときのチェックポイント</h2>{guide_html}</section>{limited_notice}{compare_table}{variant_alert}<section><div class="section-head"><h2>条件に一致した商品</h2><span>{len(items)}件</span></div>{sort_toolbar}<div class="grid" id="category-products">{cards}</div></section><p class="updated">最終データ更新: {esc(updated)}</p>'''
+        body = body.replace("</section>", "</section>" + decision_block(
+            comparison=spec.get("id"), links=site["_comparison_parents"]), 1)
         (DOCS / comparison_url).write_text(
             layout(site, f"{spec.get('name')}比較", body, str(spec.get("summary") or ""), active_page="comparisons", canonical_file=comparison_url),
             encoding="utf-8",
@@ -758,7 +845,11 @@ def main() -> None:
         sort_toolbar = '''<div class="sort-toolbar"><span>並べ替え</span><div class="sort-buttons"><button type="button" class="active" data-sort="default">おすすめ順</button><button type="button" data-sort="score">比較スコア順</button><button type="button" data-sort="price">価格が安い順</button><button type="button" data-sort="reviews">レビュー件数順</button><button type="button" data-sort="drop">値下がり順</button></div></div>'''
         breadcrumb = f'''<nav class="breadcrumb" aria-label="パンくず"><a href="index.html">ホーム</a><span>›</span><span>{esc(cat.get('name'))}</span></nav>'''
         category_body = f'''{breadcrumb}<section class="hero compact category-hero"><p class="eyebrow">毎日自動更新</p><h1>{esc(cat.get('name'))}の価格比較</h1><p>{esc(summary_text)}</p><div class="stats"><span>掲載商品 {len(ordered)}</span><span>検索条件 {esc(cat.get('keyword'))}</span><span>最終更新 {esc(updated)}</span></div></section><section class="guide-box"><h2>選ぶときのチェックポイント</h2>{watch_html if watch_html else '<p>価格だけでなく、レビュー、送料、ポイント、価格履歴も合わせて比較してください。</p>'}</section>{compare_table}<section><div class="section-head"><h2>商品一覧</h2><span>{len(ordered)}件</span></div>{sort_toolbar}<div class="grid" id="category-products">{''.join(cards)}</div></section><p class="updated">最終データ更新: {esc(updated)}</p>'''
+        category_body = category_body.replace("</section>", "</section>" + decision_block(category_id), 1)
         description = f"{cat.get('name')}の価格、レビュー、送料、ポイント、価格履歴を比較。毎日更新。"
+        if category_id in DECISIONS:
+            question, advice, _ = DECISIONS[category_id]
+            description = f"{cat.get('name')}の価格比較。{question} {advice} レビュー件数・送料・価格履歴も確認できます。"
         (DOCS / category_filename(category_id)).write_text(
             layout(site, f"{cat.get('name')}の価格比較", category_body, description, category_id, canonical_file=category_filename(category_id)),
             encoding="utf-8",
