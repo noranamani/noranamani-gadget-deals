@@ -11,11 +11,14 @@ import sys
 
 JST = timezone(timedelta(hours=9))
 HOME = Path(__file__).resolve().parent
-KIT = HOME.parent / "f2311a0"
+LAUNCH = HOME.parent / "f2311a0"  # Preserve the registered tasks and their working directory.
+KIT = HOME.parent / "weekly-bridge-v1"
+INBOX = HOME.parent.parent / "media-review"
+DRIVE = Path("D:/GoogleDrive")
 SITE = KIT / "reference-f125c5d"
 REVIEW = HOME.parent.parent / "gadget-review"
 LOGS = HOME / "logs"
-PIN = "0eacaf5f38ab40274ba3d2e2b851db89c8d51a22398ab7afce5da13867d8538d"
+PIN = "6c9ed6fb9f6611f95ad7e5464630ea582149c7743d9df4df5689a9fb92436585"
 PHASES = ("daily", "weekly")
 FEEDS = ("trends", "network", "news_release", "product", "support")
 SUCCESS = ("ok", "unchanged")
@@ -40,7 +43,7 @@ def validate_kit(kit):
     index = plain(root / "sha256.json")
     need(sha(index) == PIN, "manifest-mismatch")
     items = json.loads(index.read_bytes())
-    need(len(items) == 56, "manifest-count")
+    need(len(items) == 58, "manifest-count")
     seen = set()
     for file in root.rglob("*"):
         plain(file)
@@ -53,7 +56,7 @@ def validate_kit(kit):
 
 def preflight():
     need(os.name == "nt" and sys.version_info[:2] == (3, 12), "runtime")
-    need(plain(HOME).drive.upper() == "D:" and Path.cwd() == KIT, "working-directory")
+    need(plain(HOME).drive.upper() == "D:" and Path.cwd() in (plain(LAUNCH), plain(KIT)), "working-directory")
     need(datetime.now().astimezone().utcoffset() == timedelta(hours=9), "timezone")
     manifest = json.loads(plain(HOME / "runtime.json").read_bytes())
     exe = Path(sys.executable)
@@ -187,11 +190,25 @@ def prioritize(report, titles, blocked):
             "noticesForReviewOnly": news, "devices": devices, "actions": actions}
 
 
+def receive_week(now, apply):
+    # Invoke only after the same checks as the editorial round. No network, Office or user packages.
+    sys.path.insert(0, str(KIT))
+    try:
+        from insights import handoff, workspace
+        from insights.sitecheck import audit
+        return handoff.receive(workspace.workspace(REVIEW), plain(INBOX), DRIVE, now,
+                               audit(SITE)["titles"], apply=apply)
+    except Exception:
+        return {"status": "REJECTED"}
+    finally:
+        sys.path.pop(0)
+
+
 def private_view(now, persist):
     # Called after pin verification in isolated mode, never importing from the operator's PATH.
     sys.path.insert(0, str(KIT))
     try:
-        from insights import measure, routine, workspace
+        from insights import feedback, measure, routine, workspace
         from insights.sitecheck import audit
     finally:
         sys.path.pop(0)
@@ -199,7 +216,7 @@ def private_view(now, persist):
     with workspace.locked(root):
         titles = audit(SITE)["titles"]
         day = now.date()
-        _, first, last = routine.period(now)
+        _, first, last = routine.reporting_period(now)
         saved = workspace.inventory(root)
         _, blocked = routine.check_saved(root, saved, SITE, titles, day)
         try:
@@ -213,6 +230,7 @@ def private_view(now, persist):
         view["search"] = {"state": state, "start": str(first), "end": str(last),
                           "rows": queries["rows"] if queries else None}
         # Late Thursday exports are re-evaluated without reopening Tuesday's draft budget.
+        rows = []
         for source in ("weekly", "pages"):
             try:
                 stream = routine.export(root, source)
@@ -230,12 +248,24 @@ def private_view(now, persist):
                                     "rows": count, "articles": articles}
             except routine.ERRORS:
                 view[source] = {"state": "invalid"}
+        prior = workspace.checked(root / "reports" / f"feedback-{last - timedelta(days=7)}.json")
+        try:
+            rankings = feedback.positions(routine.export(root, "search"), titles, last)
+            checks = feedback.review(last, titles, rows, rankings, view["actions"])
+            if prior.exists():
+                feedback.compare(json.loads(workspace.read(prior)), checks)
+            if persist:
+                workspace.save(root / "reports" / f"feedback-{last}.json", checks)
+            view["feedback"] = {"through": str(last), "checks": len(checks["priorities"])}
+        except routine.ERRORS:
+            view["feedback"] = {"state": "invalid"}
         if persist:
             workspace.save(root / "reports" / f"review-{day}.json", view)
         return {"queue": len(view["actions"]), "models": len(view["devices"]),
                 "existing": sum(bool(a["target"]) for a in view["actions"]),
                 "signals": state, "weeklyInput": view["weekly"]["state"],
-                "pageInput": view["pages"]["state"]}
+                "pageInput": view["pages"]["state"], "through": str(last),
+                "feedback": view["feedback"].get("checks", "invalid")}
 
 
 def output(row, now, background):
@@ -261,6 +291,7 @@ def start(phase, run, background, now):
             need(not (6 <= now.hour < 8), "price-priority")
             if phase == "weekly":
                 need(now.weekday() == 1, "wrong-weekday")
+        receipt = receive_week(now, run) if run or phase == "weekly" else None
         exe = Path(sys.executable).with_name("python.exe")
         step = "cycle"
         proc = subprocess.run(arguments(exe, phase, run), cwd=KIT,
@@ -268,16 +299,24 @@ def start(phase, run, background, now):
                               creationflags=subprocess.CREATE_NO_WINDOW)
         need(proc.returncode in (0, 2), "child-stopped")
         row = summarize(phase, run, json.loads(proc.stdout), proc.returncode, now)
+        if receipt is not None:
+            row["handoff"] = receipt
+            if receipt["status"] in ("REJECTED", "WRONG_WEEK", "WAITING"):
+                row.update(exit=2, status="review")
         if run:
             stamp = plain(REVIEW / "reports" / ("cycle-" + row["period"] + "-" + phase + "-status.json"))
             need(json.loads(stamp.read_bytes()) == json.loads(proc.stdout), "receipt-difference")
         if run or phase == "weekly":
             try:
                 row["review"] = private_view(now, run)
+                summary = row["review"]
+                if (summary["feedback"] == "invalid" or "invalid" in summary.values()
+                        or (run and summary["weeklyInput"] != "matched")):
+                    row.update(exit=2, status="review")
             except Exception:
                 # Never repeat an issued fetch or consume another slot for a reporting failure.
                 row["review"] = {"state": "unavailable"}
-                row["exit"] = 2
+                row.update(exit=2, status="review")
         step = "receipt"
         output(row, now, background)
         return row["exit"]

@@ -52,7 +52,7 @@ class ClockTests(unittest.TestCase):
         with TemporaryDirectory() as folder:
             root = Path(folder).resolve()
             rows = {}
-            for i in range(56):
+            for i in range(58):
                 item = root / str(i)
                 item.write_bytes(b"sample")
                 rows[item.name] = rc.sha(item)

@@ -22,6 +22,15 @@ def period(now):
     return f"{year}-W{n:02}", last - timedelta(days=6), last
 
 
+def reporting_period(now):
+    """Thursday's 10 JST report feeds the following Tuesday. Never move the draft clock."""
+    week, first, last = period(now)
+    if now.weekday() < 3 or (now.weekday() == 3 and now.hour < 10):
+        first -= timedelta(days=7)
+        last -= timedelta(days=7)
+    return week, first, last
+
+
 def check_phase(now, phase, site, limit):
     if now.tzinfo is None or now.utcoffset() != timedelta(hours=9) or time(6) <= now.time() < time(8):
         raise ValueError("price-priority")
@@ -130,7 +139,7 @@ def check_saved(root, saved, site, titles, today):
 
 
 def weekly_round(root, now, site, limit, run):
-    week, start, last = period(now)
+    week, start, last = reporting_period(now)
     today = now.date()
     state = {"measurementEnd": str(last)}
     prefix = root / "reports" / f"cycle-{week}"
@@ -168,7 +177,7 @@ def weekly_round(root, now, site, limit, run):
         if stream is None:
             raise FileNotFoundError()
         rows = measure.page_rows(stream, titles, today)
-        if not rows or not any(last <= date.fromisoformat(r["end"]) < today for r in rows):
+        if not any((r["start"], r["end"]) == (str(start), str(last)) for r in rows):
             state["pagesReason"] = "no-current-period"
             raise ValueError("old-measurement")
         return rows
@@ -178,7 +187,9 @@ def weekly_round(root, now, site, limit, run):
     except FileNotFoundError:
         state["pages"] = "missing"
     except ERRORS:
-        state["pages"] = "invalid"
+        # The first journey export is 14–20 Dec. Earlier multi-week totals do not fill that gap.
+        state["pages"] = ("baseline" if start < date(2026, 12, 14)
+                          and state.get("pagesReason") == "no-current-period" else "invalid")
     if any("guide-" + k in titles for k in measure.RELEASED):
         try:
             articles = measure.article_week(rows if state["pages"] in ("ready", "done", "kept") else [],
