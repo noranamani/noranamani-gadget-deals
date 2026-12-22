@@ -13,6 +13,26 @@ def row(category, title, **extra):
 
 
 class AffiliateQualityTests(unittest.TestCase):
+    def test_comparison_has_no_case_or_cable_only_offers(self):
+        for title in ("ポータブルSSD 500GB 1TB キャリング ケース 用", "外付けSSD 専用収納ケース",
+                      "外付けSSD 1TB（ケースのみ）"):
+            self.assertFalse(displayable(row("portable-ssd", title)))
+        self.assertTrue(displayable(row("portable-ssd", "外付けSSD 1TB 収納ケース付き")))
+        self.assertFalse(displayable(row("usb-c-hub", "USB-C HDMI 変換ケーブル ミラーリングケーブル")))
+        self.assertTrue(displayable(row("usb-c-hub", "USBハブ 4-in-1 HDMI 変換ケーブル付属")))
+
+    def test_multiple_price_options_stay_out_of_selection(self):
+        for category, title in [("portable-ssd", "外付けSSD 500ＧＢまたは２ＴＢ対応"),
+                                ("microsd", "microSD 128GBまたは256GB"),
+                                ("mobile-router", "ポケットWiFi チャージ式 1GB 10GB"),
+                                ("car-charger", "PD30W + 22.5W対応"),
+                                ("power-bank", "10000ｍＡｈまたは20000mAh")]:
+            with self.subTest(category=category):
+                self.assertTrue(variant_price_uncertain(row(category, title)))
+                self.assertFalse(recommendable(row(category, title), NOW))
+        self.assertFalse(variant_price_uncertain(row("portable-ssd", "外付けSSD 1TB 10Gbps 1GB/s")))
+        self.assertFalse(variant_price_uncertain(row("usb-charger", "PD65W 最大６５Ｗ出力")))
+
     def test_mixed_capacity_price_is_not_recommended(self):
         multiple = row("microsd", "8GB 16GB 32GB 64GB 128GB 容量選択 microSDカード")
         self.assertTrue(variant_price_uncertain(multiple))
