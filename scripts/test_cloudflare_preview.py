@@ -152,6 +152,32 @@ class CloudflarePreviewTests(unittest.TestCase):
 
 
 class ProductionNavigationTests(unittest.TestCase):
+    def test_direct_paths_keep_raw_tracking_links_and_non_html_text_unchanged(self):
+        names = {"index.html", "guide.html", "category-one.html", "privacy.html"}
+        keep = ('<script>const a = \'<a href="guide.html">\';</script>'
+                '<!--<a href="guide.html">-->\n'
+                '<a href="https://example.test/guide.html">商品</a>'
+                '<a href="guide.html?from=account">引数</a>'
+                '<a href="guide.html#chapter">移動</a>'
+                '<a href="unlisted.html">未収録</a>'
+                '<a data-guide="category" href="category-one.html">計測</a>'
+                '<a data-affiliate-code="mock" href="guide.html">保護</a>')
+        before = '日本語\n<a class="brand" href="index.html">店</a><a href="guide.html">記事</a>'
+        after = '日本語\n<a class="brand" href="/">店</a><a href="/guide">記事</a>'
+        text = cf.direct_navigation("category-one.html", before + keep + before, names)
+        self.assertEqual(text, after + keep + after)
+        self.assertEqual(cf.direct_navigation("category-one.html", text, names), text)
+
+    def test_home_preserves_pinned_note_and_tool_probes_without_an_extra_hop_elsewhere(self):
+        pinned = ["comparisons", "product-selector", "sim-optimizer", "charger-planner"]
+        names = {k + ".html" for k in pinned} | {"index.html", "category-ssd.html"}
+        probes = "".join(f'<a href="{x}.html">{x}</a>' for x in pinned)
+        text = probes + '<a class="active" href="category-ssd.html">SSD</a>'
+        self.assertEqual(cf.direct_navigation("index.html", text, names),
+                         probes + '<a class="active" href="/category-ssd">SSD</a>')
+        self.assertEqual(cf.direct_navigation("category-ssd.html", probes, names),
+                         "".join(f'<a href="/{x}">{x}</a>' for x in pinned))
+
     brand = '<a class="brand" href="index.html">noranamani GADGET DEALS</a>'
     start = '<nav class="breadcrumb" aria-label="パンくず"><a href="index.html">ホーム</a><span>›</span>'
     parent = '<a href="comparisons.html">条件別比較</a><span>›</span>'

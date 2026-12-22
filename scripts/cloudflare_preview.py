@@ -16,6 +16,7 @@ import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlsplit
 from xml.etree import ElementTree as ET
@@ -114,6 +115,42 @@ def navigation_metadata(name, markup):
     return tags + '<script type="application/ld+json">' + payload + '</script>'
 
 
+def direct_navigation(name, markup, names):
+    """Use the sitemap path on Pages, leaving the original offline bundle intact."""
+    # The note preflight and the independent uptime monitor also run from
+    # older checkouts. Keep their exact homepage link contracts intact.
+    pinned = {"comparisons.html", "sim-optimizer.html", "product-selector.html",
+              "charger-planner.html"} if name == "index.html" else set()
+    starts = [0] + [m.end() for m in re.finditer("\n", markup)]
+    changes = []
+
+    class Links(HTMLParser):
+        def handle_starttag(self, tag, attrs):
+            if tag != "a":
+                return
+            # Only plain links in our fixed markup. In particular, the GA4
+            # data-guide events require the original href, including fragments.
+            raw = self.get_starttag_text()
+            match = re.fullmatch(
+                r'<a(?: class="(?:brand|category-chip|active|cta)")? href="([a-z0-9-]+\.html)">', raw)
+            if not match or (target := match[1]) not in names or target in pinned:
+                return
+            line, col = self.getpos()
+            offset = starts[line-1] + col
+            changes.append((offset + match.start(1), offset + match.end(1),
+                            urlsplit(canonical_url(target)).path))
+
+    parser = Links(convert_charrefs=False)
+    parser.feed(markup)
+    parser.close()
+    # Splice just the href values. Do not serialize or re-escape the HTML.
+    parts, cursor = [], 0
+    for start, end, path in changes:
+        parts.extend((markup[cursor:start], path))
+        cursor = end
+    return "".join(parts) + markup[cursor:]
+
+
 def apply_production_seo(output, names):
     """Change only the isolated copy, never site config, products or the bundle."""
     for name in sorted(n for n in names if n.endswith(".html")):
@@ -126,6 +163,7 @@ def apply_production_seo(output, names):
         # Exact page URL used by canonical, Open Graph, and WebApplication JSON-LD.
         html = html.replace(old + '"', new + '"').replace(old + '#webapp"', new + '#webapp"')
         html = html.replace("</head>", navigation_metadata(name, html) + "</head>", 1)
+        html = direct_navigation(name, html, names)
         page.write_text(html, encoding="utf-8")
     sitemap = output / "sitemap.xml"
     tree = ET.parse(sitemap)
