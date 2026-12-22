@@ -12,6 +12,31 @@ import sim_optimizer
 
 
 class DecisionPaths(unittest.TestCase):
+    def test_capacity_and_wifi_bands_are_not_5g_mobile(self):
+        spec = {"id": "mobile-router-5g", "includeAnyGroups": [["5g"], ["wifi", "ルーター"]]}
+        for label in ("WiFi 買い切り 100GB 20GB 5GB", "WiFi 5GHz", "WiFi 5G帯", "WiFi １５ＧＢ",
+                      "WiFi 2.5G", "WiFi 5Gバイト"):
+            self.assertFalse(build_site.item_matches_comparison({"name": label}, spec))
+        for label in ("WiFi 5G対応", "モバイルルーター ５Ｇ 5GB付", "WiFi 5G/LTE"):
+            self.assertTrue(build_site.item_matches_comparison({"name": label}, spec))
+        charger = {"id": "usb-charger-65w", "includeAnyGroups": [["65w", "65 w"]]}
+        self.assertFalse(build_site.item_matches_comparison({"name": "165W"}, charger))
+        self.assertFalse(build_site.item_matches_comparison({"name": "65Wh"}, charger))
+        self.assertTrue(build_site.item_matches_comparison({"name": "ＰＤ６５Ｗ対応"}, charger))
+
+    def test_decisions_link_only_to_active_comparisons(self):
+        self.assertEqual(build_site.decision_block("unknown"), "")
+        self.assertEqual(len(build_site.DECISIONS), 12)
+        for key in build_site.DECISIONS:
+            text = build_site.decision_block(category=key)
+            self.assertIn("購入前に", text)
+            self.assertNotIn("http", text)
+        for key, (_, _, other, _) in build_site.COMPARISON_NOTES.items():
+            self.assertNotIn("href", build_site.decision_block(comparison=key))
+            link = "comparison-" + other + ".html"
+            block = build_site.decision_block(comparison=key, links={link})
+            self.assertEqual(re.findall(r'href="([^"]+)"', block), [link])
+
     def test_scoped_shortcuts_only_for_present_categories(self):
         entry = build_site.selector_entry
         cfg = {"_selector_categories": {"usb-charger", "bad?param=1"}}
