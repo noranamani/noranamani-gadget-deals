@@ -93,8 +93,11 @@ class SimServiceTests(unittest.TestCase):
         self.assertEqual(page.count(config()["source_html"]), 1)
         self.assertEqual(page.count("rafst=rmn"), 1)
         self.assertIn("250×250", page)
-        self.assertEqual(page.replace(sim.block(config()), ""), old.decode().replace("\r\n", "\n").replace(
-            cf.LEGACY + "/sim-optimizer.html", cf.SITE + "/sim-optimizer"))
+        expected = old.decode().replace("\r\n", "\n").replace(
+            cf.LEGACY + "/sim-optimizer.html", cf.SITE + "/sim-optimizer")
+        self.assertEqual(expected.count('<a href="index.html">ホーム</a>'), 1)
+        self.assertEqual(page.replace(sim.block(config()), ""), expected.replace(
+            '<a href="index.html">ホーム</a>', '<a href="/">ホーム</a>'))
         self.assertEqual((f.docs / "sim-optimizer.html").read_bytes(), old)
         self.assertIn(sim.DISCLOSURE, (f.output / "privacy.html").read_text(encoding="utf-8"))
         self.assertNotIn(sim.START, (f.output / "index.html").read_text(encoding="utf-8"))
