@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "collectedAt": "2026-12-20T21:10:06.003416Z",
-  "sourceCommit": "220c10c54991f1efd775adfea4a6e9e501415ef1",
-  "productsSha256": "e390e2c420a7f250b5160a67b08c541a85521c72d983c47b8aeba4645af50c2a",
-  "historySha256": "272d3bd04573a44d24c335b87c0ea16cbf16f459fe8be7882026678789314fcb",
+  "collectedAt": "2026-12-21T21:10:08.827894Z",
+  "sourceCommit": "6771bd967d4ee861158ffe03cb734f649b1bb6ed",
+  "productsSha256": "2aa30527e853dbbb85ca0f5434060861ce739b4341de3223ddb4f87a4f1c5a13",
+  "historySha256": "2c26d565228b6b8a7c503e9e3491150979c8c9f66b946f3e39bc7fb202934b0d",
   "queriesSha256": "3405fa02412fbc07ca96cb27f10deba378b799d2d87ab3b994fb541a2f6f1567",
   "siteConfigSha256": "7b6456fc1ca5d95042d3415faf6b7511452614ac86b4945832e59401819a0698",
   "affiliateVerified": true,
@@ -37,7 +37,7 @@
     },
     {
       "id": "car-phone-holder",
-      "fetchedUnique": 59,
+      "fetchedUnique": 58,
       "displayed": 18
     },
     {
@@ -67,7 +67,7 @@
     },
     {
       "id": "usb-c-hub",
-      "fetchedUnique": 54,
+      "fetchedUnique": 55,
       "displayed": 18
     },
     {
@@ -77,9 +77,9 @@
     }
   ],
   "historyPreservation": {
-    "previousKeys": 834,
-    "previousRecords": 27712,
-    "currentKeys": 836,
-    "currentRecords": 28318
+    "previousKeys": 836,
+    "previousRecords": 28318,
+    "currentKeys": 837,
+    "currentRecords": 28924
   }
 }
