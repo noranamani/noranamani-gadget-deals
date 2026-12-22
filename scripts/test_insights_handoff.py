@@ -1,6 +1,5 @@
 """Fictional weekly report, no network or owner data."""
 from datetime import datetime, timedelta
-from importlib.util import module_from_spec, spec_from_file_location
 from io import BytesIO, StringIO
 import os
 from pathlib import Path
@@ -14,9 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from insights import measure, routine, signals, workspace
 
-SPEC = spec_from_file_location("import_week", ROOT / "operations" / "insights-owner" / "import_week.py")
-imp = module_from_spec(SPEC)
-SPEC.loader.exec_module(imp)
+from insights import handoff as imp
 NOW = datetime(2026, 12, 31, 11, tzinfo=signals.JST)
 PRE = NOW - timedelta(days=7)
 GUIDES = ["/guide-family-data", "/guide-hub-display"]
