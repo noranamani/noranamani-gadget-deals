@@ -6,6 +6,8 @@ are emitted only after a real user action (never on page initialization).
 """
 import html
 
+import sim_year
+
 SIM_STYLE = r"""
 .sim-before{margin:0 0 18px;border:1px solid #cddfed;border-radius:14px;background:#f3f8fc;color:#203c54}
 .sim-before summary{padding:12px 16px;cursor:pointer;font-weight:700;line-height:1.65}
@@ -50,7 +52,7 @@ SIM_STYLE = r"""
 .sim-reset:focus-visible {outline:3px solid var(--accent,#2563eb)}
 @media (max-width:900px) {.sim-layout {grid-template-columns:minmax(0,1fr)}.sim-result {position:static}}
 @media (max-width:480px) {.sim-panel,.sim-result,.sim-line {padding:15px}.sim-grid,.sim-extra,.sim-group {grid-template-columns:minmax(0,1fr)}}
-"""
+""" + sim_year.STYLE
 
 SIM_JS = r"""
 /* Form values stay on this device. Only a value-free GA4 use event is optional. */
@@ -260,6 +262,7 @@ def sim_page(show_router=True):
         '<li><strong>日数制の料金</strong>　この診断の初年度は同じ月額を12回として計算します。'
         '30日間などのプランは購入日と期限、使い切る日を確認し、実際の年間購入回数で別に比べます。'
         '今の契約を続ける選択も残しましょう。</li></ol></details>'
+        + sim_year.PANEL + '<script>' + sim_year.SCRIPT + '</script>'
         '<section class="sim-layout" id="sim-tool" aria-label="通信費見直し入力">'
         '<div class="sim-inputs">'
         '<section class="sim-panel"><h2>1. 比較する回線数</h2>'
