@@ -77,6 +77,11 @@ class Rounds(f.StaticFixture):
 
         path.write_bytes(expected.encode())
         self.assertEqual(audit(), ([key], []))
+        path.write_bytes(expected.replace('href="index.html"', 'href="/"', 1).encode())
+        self.assertEqual(audit(), ([key], []))
+        path.write_bytes(expected.replace('href="index.html"', 'href="//example.invalid/"', 1).encode())
+        self.assertIn(key, audit()[1])
+        path.write_bytes(expected.encode())
         self.assertIn(key, workspace.verify(self.private, titles, f.TODAY)[1])
         self.assertIn(key, audit({"another": card["title"]})[1])
         self.assertIn(key, audit({slug: "incorrect"})[1])

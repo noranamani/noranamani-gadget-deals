@@ -12,13 +12,13 @@ import sys
 JST = timezone(timedelta(hours=9))
 HOME = Path(__file__).resolve().parent
 LAUNCH = HOME.parent / "f2311a0"  # Preserve the registered tasks and their working directory.
-KIT = HOME.parent / "weekly-bridge-v1"
+KIT = HOME.parent / "weekly-bridge-v2"
 INBOX = HOME.parent.parent / "media-review"
 DRIVE = Path("D:/GoogleDrive")
-SITE = KIT / "reference-f125c5d"
+SITE = KIT / "reference-8b2cdf2"
 REVIEW = HOME.parent.parent / "gadget-review"
 LOGS = HOME / "logs"
-PIN = "6c9ed6fb9f6611f95ad7e5464630ea582149c7743d9df4df5689a9fb92436585"
+PIN = "fda9ccc40127cb087c39701fe0d0ee605f8a5f1d2b125bced0069febce407a85"
 PHASES = ("daily", "weekly")
 FEEDS = ("trends", "network", "news_release", "product", "support")
 SUCCESS = ("ok", "unchanged")
@@ -43,7 +43,7 @@ def validate_kit(kit):
     index = plain(root / "sha256.json")
     need(sha(index) == PIN, "manifest-mismatch")
     items = json.loads(index.read_bytes())
-    need(len(items) == 58, "manifest-count")
+    need(len(items) == 59, "manifest-count")
     seen = set()
     for file in root.rglob("*"):
         plain(file)
@@ -208,7 +208,7 @@ def private_view(now, persist):
     # Called after pin verification in isolated mode, never importing from the operator's PATH.
     sys.path.insert(0, str(KIT))
     try:
-        from insights import feedback, measure, routine, workspace
+        from insights import decisions, feedback, measure, routine, workspace
         from insights.sitecheck import audit
     finally:
         sys.path.pop(0)
@@ -230,14 +230,15 @@ def private_view(now, persist):
         view["search"] = {"state": state, "start": str(first), "end": str(last),
                           "rows": queries["rows"] if queries else None}
         # Late Thursday exports are re-evaluated without reopening Tuesday's draft budget.
-        rows = []
+        rows, weeks = [], []
         for source in ("weekly", "pages"):
             try:
                 stream = routine.export(root, source)
                 if stream is None:
                     view[source] = {"state": "missing"}
                 elif source == "weekly":
-                    week = measure.weekly(stream, day)["weeks"][0]
+                    weeks = measure.weekly(stream, day)["weeks"]
+                    week = weeks[0]
                     view[source] = ({"state": "matched", "values": week} if week["to"] == str(last)
                                     else {"state": "different_week", "through": week["to"]})
                 else:
@@ -250,7 +251,7 @@ def private_view(now, persist):
                 view[source] = {"state": "invalid"}
         prior = workspace.checked(root / "reports" / f"feedback-{last - timedelta(days=7)}.json")
         try:
-            rankings = feedback.positions(routine.export(root, "search"), titles, last)
+            rankings = feedback.positions(routine.export(root, "search"), titles, last, weeks=8)
             checks = feedback.review(last, titles, rows, rankings, view["actions"])
             if prior.exists():
                 feedback.compare(json.loads(workspace.read(prior)), checks)
@@ -259,13 +260,24 @@ def private_view(now, persist):
             view["feedback"] = {"through": str(last), "checks": len(checks["priorities"])}
         except routine.ERRORS:
             view["feedback"] = {"state": "invalid"}
+        try:
+            need(all(view[k].get("state") != "invalid" for k in ("weekly", "pages", "search", "feedback")),
+                 "invalid-input")
+            path = workspace.checked(root / "inputs" / "changes.json")
+            changes = json.loads(workspace.read(path)) if path.exists() else []
+            decision = decisions.plan(last, titles, rows, weeks, rankings, checks, changes, day)
+            view["decision"] = decision
+        except routine.ERRORS:
+            view["decision"] = {"state": "invalid", "publishable": False, "nextReview": None}
         if persist:
+            workspace.save(root / "reports" / f"decision-{last}.json", view["decision"])
             workspace.save(root / "reports" / f"review-{day}.json", view)
         return {"queue": len(view["actions"]), "models": len(view["devices"]),
                 "existing": sum(bool(a["target"]) for a in view["actions"]),
                 "signals": state, "weeklyInput": view["weekly"]["state"],
                 "pageInput": view["pages"]["state"], "through": str(last),
-                "feedback": view["feedback"].get("checks", "invalid")}
+                "feedback": view["feedback"].get("checks", "invalid"),
+                "decision": view["decision"].get("state", "checked")}
 
 
 def output(row, now, background):
@@ -279,6 +291,17 @@ def output(row, now, background):
             handle.write("\n")
     if sys.stdout is not None:
         print(json.dumps(row, sort_keys=True))
+
+
+def evaluation_time(started):
+    # The child records its own timestamps after launch. The launch instant is
+    # appropriate for the receipt, not for validating a just-finished capture.
+    finished = datetime.now(JST)
+    need(started <= finished and started.date() == finished.date()
+         and not 6 <= finished.hour < 8, "review-clock")
+    if started.weekday() == 3:
+        need((started.hour < 10) == (finished.hour < 10), "review-window")
+    return finished
 
 
 def start(phase, run, background, now):
@@ -308,14 +331,18 @@ def start(phase, run, background, now):
             need(json.loads(stamp.read_bytes()) == json.loads(proc.stdout), "receipt-difference")
         if run or phase == "weekly":
             try:
-                row["review"] = private_view(now, run)
+                row["review"] = private_view(evaluation_time(now), run)
                 summary = row["review"]
                 if (summary["feedback"] == "invalid" or "invalid" in summary.values()
                         or (run and summary["weeklyInput"] != "matched")):
                     row.update(exit=2, status="review")
-            except Exception:
+            except Exception as error:
                 # Never repeat an issued fetch or consume another slot for a reporting failure.
                 row["review"] = {"state": "unavailable"}
+                safe = ("review-clock", "review-window", "observation-date-or-source",
+                        "source-or-time", "budget", "busy")
+                if isinstance(error, ValueError) and str(error) in safe:
+                    row["review"]["reason"] = str(error)
                 row.update(exit=2, status="review")
         step = "receipt"
         output(row, now, background)
