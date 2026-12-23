@@ -163,42 +163,62 @@ def weekly_round(root, now, site, limit, run):
         if result["weeks"][0]["to"] != str(last):
             state["weeklyReason"] = "different-week"
             raise ValueError("wrong-week")
+        if not measure.measured(result["weeks"][0]["values"]):
+            state["weeklyReason"] = "no-observations"
+            raise ValueError("empty-week")
         return result
 
     # A site audit, source or drafting problem must not discard a valid aggregate export.
     try:
-        _, state["weekly"] = process("weekly", site_totals)
+        saved_week, state["weekly"] = process("weekly", site_totals)
+        if saved_week["weeks"][0]["to"] != str(last):
+            state.update(weekly="invalid", weeklyReason="different-week")
+        elif not measure.measured(saved_week["weeks"][0]["values"]):
+            state.update(weekly="no-rows", weeklyReason="no-observations")
     except FileNotFoundError:
         state["weekly"] = "missing"
     except ERRORS:
-        state["weekly"] = "invalid"
+        state["weekly"] = "no-rows" if state.get("weeklyReason") == "no-observations" else "invalid"
     try:
         titles = audit(site)["titles"]
         state["site"] = "ok"
     except ERRORS:
         return {**state, "site": "invalid", "pages": "blocked", "topics": "blocked", "proof": "blocked"}
 
+    pending = []
+
     def page_totals():
         stream = export(root, "pages")
         if stream is None:
             raise FileNotFoundError()
         rows = measure.page_rows(stream, titles, today)
-        if not any((r["start"], r["end"]) == (str(start), str(last)) for r in rows):
-            state["pagesReason"] = "no-current-period"
+        scope = measure.coverage(rows, start, last)
+        if not scope["rows"]:
+            pending.extend(rows)
+            state["pagesReason"] = "no-page-observations" if scope["groups"] else "no-current-period"
             raise ValueError("old-measurement")
         return rows
 
     try:
         rows, state["pages"] = process("pages", page_totals)
+        if not measure.coverage(rows, start, last)["rows"]:
+            # Never rewrite an old sealed receipt or report its other scopes as this week's paths.
+            state.update(pages="no-rows", pagesReason="no-page-observations")
     except FileNotFoundError:
         state["pages"] = "missing"
     except ERRORS:
         # The first journey export is 14–20 Dec. Earlier multi-week totals do not fill that gap.
-        state["pages"] = ("baseline" if start < date(2026, 12, 14)
-                          and state.get("pagesReason") == "no-current-period" else "invalid")
+        if not state.get("pagesReason"):
+            state["pages"] = "invalid"
+        elif start < date(2026, 12, 14):
+            state["pages"] = "baseline"
+        elif state["weekly"] in ("ready", "done", "kept"):
+            state["pages"] = "no-rows"
+        else:
+            state["pages"] = "invalid"
     if any("guide-" + k in titles for k in measure.RELEASED):
         try:
-            articles = measure.article_week(rows if state["pages"] in ("ready", "done", "kept") else [],
+            articles = measure.article_week(rows if state["pages"] in ("ready", "done", "kept") else pending,
                                             titles, start, last)
             state["articleWeeksObserved"] = sum(g["status"] == "observed" for g in articles["guides"].values())
             if run:
@@ -258,7 +278,7 @@ def cycle(root, now, phase, site=None, limit=0, run=False, reader=signals.fetch)
         stage = weekly_round(root, now, site, limit, run)
         period_id = period(now)[0]
     attention = (any(v in ("missing", "invalid", "review", "blocked", "unavailable", "not-run")
-                     for v in stage.values()) or stage.get("referencesDue", 0) > 0
+                     for v in stage.values()) or stage.get("weekly") == "no-rows" or stage.get("referencesDue", 0) > 0
                  or stage.get("trendDays") == 0
                  or stage.get("officialFeeds", len(signals.FEEDS)) < len(signals.FEEDS))
     summary = {"period": period_id, "phase": phase, "mode": "run" if run else "check",
