@@ -49,6 +49,11 @@ class HomePerformanceTests(unittest.TestCase):
                 self.assertEqual((previous / name).read_bytes(), (current / name).read_bytes(), name)
             self.assertEqual(set(p.name for p in previous.glob("*.html")), set(p.name for p in current.glob("*.html")))
             self.assertIn('aria-label="比較カテゴリへのショートカット"', home) if categories else None
+            guide_label = 'aria-label="悩み別ガイド"'
+            if guide_label in home and categories:
+                self.assertEqual(home.count(guide_label), 1)
+                self.assertLess(home.index('aria-label="比較カテゴリへのショートカット"'), home.index(guide_label))
+                self.assertLess(home.index(guide_label), home.index('class="price-drop-home"'))
             self.assertNotIn('decoding="sync"', home)
             print("HOME_COMPACT_MEASURE:", {
                 "oldBytes":len(old), "newBytes":len(new),

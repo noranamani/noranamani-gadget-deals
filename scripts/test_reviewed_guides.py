@@ -27,6 +27,25 @@ class ApprovedGuides(unittest.TestCase):
     def check(self):
         guides.validate_guides(self.root, self.map, cf.LEGACY)
 
+    def test_home_reading_before_products_moves_only_existing_links(self):
+        start = '<nav aria-label="比較カテゴリへのショートカット"></nav>'
+        products = '<section class="price-drop-home"><h2>履歴</h2></section>'
+        for selected in (guides.GUIDES, guides.GUIDES[:1], ()):
+            site = dict(self.site, _guides=selected)
+            def render(content):
+                return build_site.layout(site, 'test', content, active_page="home", canonical_file="index.html")
+            related = guides.related("index.html", selected)
+            result = render(start + products)
+            self.assertIn(start + related + products, result)
+            if selected:
+                self.assertEqual(result.count(related), 1)
+                self.assertEqual(render(start).count(related), 1)
+            for guide in guides.GUIDES:
+                self.assertEqual(result.count(f'href="{guide.filename}"'), int(guide in selected))
+        other = 'category-usb-c-hub.html'
+        page = build_site.layout(self.site, 'test', start + products, canonical_file=other)
+        self.assertIn(start + products + guides.related(other), page)
+
     def test_approved_pair_and_metadata(self):
         self.check()
         self.assertEqual([g.slug for g in guides.GUIDES], ['family-data', 'hub-display'])
