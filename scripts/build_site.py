@@ -352,7 +352,14 @@ def layout(site: dict, title: str, body: str, description: str = "",
         tools += '</nav>'
         body = body.replace("</section>", "</section>" + tools, 1) if "</section>" in body else body + tools
     if site.get("_guides"):
-        body += reviewed_guides.related(canonical_file, site["_guides"])
+        related = reviewed_guides.related(canonical_file, site["_guides"])
+        if active_page == "home" and canonical_file == "index.html":
+            # Keep the shortcuts first. Both price-history states share this
+            # section. Older layouts without it still get the original links.
+            first, marker, rest = body.partition('<section class="price-drop-home">')
+            body = first + related + marker + rest
+        else:
+            body += related
     tool_jsonld = free_tool_schema(site, active_page, canonical_file,
                                     description or str(site.get("tagline") or ""))
     category_queries = load(CONFIG / "queries.json", [])
