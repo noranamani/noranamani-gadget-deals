@@ -86,6 +86,51 @@ class ReleaseTests(unittest.TestCase):
                 with self.assertRaisesRegex(PipelineError, "GENERATION"):
                     self.validate()
 
+    def test_missing_page_is_sealed_and_checked_but_not_a_search_page(self):
+        from missing_page import CONTENT
+        (self.bundle / "docs/404.html").write_bytes(CONTENT)
+        with self.assertRaisesRegex(PipelineError, "PROVENANCE"):
+            self.validate()
+        (self.site / "404.html").write_bytes(CONTENT)
+        receipt.write_provenance(self.site, BASE, "71", self.proof)
+        self.assertEqual(self.validate(), digest(self.proof))
+        self.live(self.fetch)
+        with self.assertRaisesRegex(PipelineError, "CF_LIVE_BYTES_MISMATCH"):
+            self.live(lambda n: self.fetch("index.html" if n == "404.html" else n))
+        (self.site / "404.html").write_bytes(b"changed")
+        with self.assertRaisesRegex(PipelineError, "PROVENANCE"):
+            self.validate()
+
+    def test_missing_page_requires_direct_404_other_routes_still_require_200(self):
+        from email.message import Message
+        from io import BytesIO
+        from urllib.error import HTTPError
+        from missing_page import CONTENT, PROBE
+        target = preview.SITE + PROBE
+        def error(status=404, url=target, mime="text/html"):
+            headers = Message()
+            headers["Content-Type"] = mime
+            return HTTPError(url, status, "status", headers, BytesIO(CONTENT))
+        opener = Mock()
+        with patch.object(receipt.urllib.request, "build_opener", return_value=opener):
+            fetch = receipt.live_fetcher()
+            opener.open.side_effect = error()
+            self.assertEqual(fetch("404.html"), (CONTENT, "", "text/html"))
+            self.assertEqual(opener.open.call_args.args[0].full_url, target)
+            for name, response in [("index.html", error()), ("404.html", error(403)),
+                                   ("404.html", error(url=target + "/")),
+                                   ("404.html", error(mime="text/plain"))]:
+                with self.subTest(name=name), self.assertRaises(PipelineError):
+                    opener.open.side_effect = response
+                    fetch(name)
+                response.close()
+            opener.open.side_effect = None
+            opener.open.return_value = error(200)
+            with self.assertRaisesRegex(PipelineError, "CF_LIVE_BYTES_MISMATCH"):
+                fetch("404.html")
+        self.assertIn(b'content="noindex,follow"', CONTENT)
+        self.assertNotRegex(CONTENT, b"<script|canonical|googletagmanager|rakuten|http-equiv")
+
     def test_note_only_ancestor_allowed_site_change_refused(self):
         other = "c" * 40
         self.repo.run.side_effect = [BASE.encode(), b"", BASE.encode(), b"scripts/build_site.py", b"d" * 40]

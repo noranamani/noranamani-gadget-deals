@@ -22,6 +22,7 @@ from urllib.parse import urlsplit
 from xml.etree import ElementTree as ET
 
 from affiliate_site_audit import audit_affiliate_links
+import missing_page
 from git_pipeline import valid_sha
 from pipeline_common import JST, PipelineError, digest, load_json, timestamp, write_json
 from publication_pipeline import validate_site_publication, verify_bundle
@@ -211,7 +212,14 @@ def prepare(root, bundle, output, previous, source_commit, now):
     # Validate the exact source pages and product URLs before adding the
     # independently checked Cloudflare-only campaign section and disclosure.
     # Preview canonical and sitemap intentionally still point to legacy Pages.
-    pages = sorted(source / n for n in names if n.endswith(".html"))
+    # A current production bundle must contain the reviewed 404, not a new
+    # article. Existing sealed trees remain auditable without inventing a file.
+    if mode == "production" and missing_page.NAME not in names:
+        raise PipelineError("CF_ERROR_DOCUMENT_MISSING")
+    if missing_page.NAME in names and (source / missing_page.NAME).read_bytes() != missing_page.CONTENT:
+        raise PipelineError("CF_ERROR_DOCUMENT_INVALID")
+    content = names - {missing_page.NAME}
+    pages = sorted(source / n for n in content if n.endswith(".html"))
     for page in pages:
         html = page.read_text(encoding="utf-8")
         if f'<link rel="canonical" href="{LEGACY}/{page.name}">' not in html:
@@ -225,8 +233,8 @@ def prepare(root, bundle, output, previous, source_commit, now):
         raise PipelineError("CF_SITEMAP_PAGE_SET_MISMATCH")
     shutil.copytree(source, output)
     if mode == "production":
-        apply_production_seo(output, names)
-        audit_affiliate_links(load_json(root / "data/products.json"), sorted(output / n for n in names if n.endswith(".html")))
+        apply_production_seo(output, content)
+        audit_affiliate_links(load_json(root / "data/products.json"), sorted(output / n for n in content if n.endswith(".html")))
     # The official campaign uses /hsc/ links, not product /hgc/ links.
     # Keep the independent product audit strict, then validate and insert the
     # exact owner-supplied campaign HTML without changing the audited links.
@@ -250,7 +258,31 @@ class SameOriginRedirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+def fetch_missing(opener, timeout):
+    """Only the reserved missing path must return 404. A SPA 200 can be a stale edge."""
+    request = urllib.request.Request(SITE + missing_page.PROBE, headers={
+        "User-Agent": "gadget-cloudflare-release-check/1.0", "Cache-Control": "no-cache"})
+    try:
+        response = opener.open(request, timeout=timeout)
+    except urllib.error.HTTPError as exc:
+        if exc.code != 404:
+            raise
+        response = exc
+    with response:
+        if response.geturl() != request.full_url or response.status != 404:
+            raise PipelineError("CF_LIVE_BYTES_MISMATCH")
+        if response.headers.get_content_type() != "text/html":
+            raise PipelineError("CF_LIVE_RESPONSE_INVALID")
+        raw = response.read(MAX_BYTES + 1)
+        if len(raw) > MAX_BYTES:
+            raise PipelineError("CF_LIVE_RESPONSE_INVALID")
+        return raw, response.headers.get("X-Robots-Tag", ""), "text/html"
+
+
 def fetch(name):
+    if name == missing_page.NAME:
+        from publication_gate import NoRedirect
+        return fetch_missing(urllib.request.build_opener(NoRedirect()), 15)[:2]
     opener = urllib.request.build_opener(SameOriginRedirect(),
         urllib.request.HTTPSHandler(context=ssl.create_default_context()))
     url = SITE + ("/" if name == "index.html" else "/" + name)
@@ -288,6 +320,10 @@ def verify_public(directory, fetcher=fetch):
         if name.endswith(".html"):
             if mode != "production" and "noindex" not in robots.lower():
                 raise PipelineError("CF_PREVIEW_NOINDEX_MISSING")
+            if name == missing_page.NAME:
+                if raw != missing_page.CONTENT:
+                    raise PipelineError("CF_ERROR_DOCUMENT_INVALID")
+                continue
             if mode == "production":
                 if "noindex" in robots.lower():
                     raise PipelineError("CF_PRODUCTION_NOINDEX_PRESENT")
