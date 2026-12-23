@@ -52,11 +52,12 @@ def require_same_site(repo, released, expected):
         raise PipelineError("CF_SOURCE_MISMATCH")
 
 
-def live_fetcher():
+def live_fetcher(deadline=None):
     ctx = ssl.create_default_context()
     opener = urllib.request.build_opener(NoRedirect(),
                                         urllib.request.HTTPSHandler(context=ctx))
-    deadline = time.monotonic() + 180
+    if deadline is None:
+        deadline = time.monotonic() + 180
     def fetch(name):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
@@ -110,8 +111,38 @@ def verify_live(root, bundle, checkout, base, repo, fetch, clock):
         require_same_site(repo, base, repo.fetch_main())
     current()
     validate_release(root, bundle, checkout, base, repo)
+    # A push does not mean the new generation is already served. Probe the
+    # small marker before fetching the site. Never use this as a receipt:
+    # inspect_release still reads and verifies every file and the final marker.
+    marker = "release-status.json"
+    if fetch(marker)[0] != (checkout / "site" / marker).read_bytes():
+        print("CF_LIVE_WAIT stage=marker", flush=True)
+        raise PipelineError("CF_LIVE_BYTES_MISMATCH")
     inspect_release(root, checkout / "site", fetch)
     current()
+
+
+def verify_after_push(root, bundle, checkout, base, repo, clock):
+    """Retry only the read side. No dispatch, new commit, or mixed snapshots."""
+    deadline = time.monotonic() + 180
+    fetch = live_fetcher(deadline)
+    delays = (5, 10, 15, 20, 25, 30, 30)
+    for attempt in range(len(delays) + 1):
+        if time.monotonic() >= deadline:
+            raise PipelineError("CF_LIVE_TIMEOUT")
+        try:
+            verify_live(root, bundle, checkout, base, repo, fetch, clock)
+        except PipelineError as error:
+            if (str(error) not in {"CF_LIVE_UNAVAILABLE", "CF_LIVE_BYTES_MISMATCH"}
+                    or attempt == len(delays) or time.monotonic() + delays[attempt] >= deadline):
+                raise
+            print(f"CF_LIVE_RETRY attempt={attempt + 1} code={error} wait={delays[attempt]}", flush=True)
+            time.sleep(delays[attempt])
+        else:
+            if time.monotonic() >= deadline:
+                raise PipelineError("CF_LIVE_TIMEOUT")
+            print(f"CF_LIVE_VERIFIED attempt={attempt + 1}", flush=True)
+            return
 
 
 def inspect_release(root, site, fetch):
@@ -257,18 +288,8 @@ def main():
         root = Path.cwd()
         if not official(root):
             raise PipelineError("CF_PRODUCTION_DISABLED")
-        # CDN propagation can lag the release push. Keep the same read-only
-        # verification deadline across attempts; never repeat the release write.
-        fetch = live_fetcher()
-        for attempt in range(3):
-            try:
-                verify_live(root, args.bundle, args.directory, args.source, GitRepository(root),
-                            fetch, lambda: datetime.now(timezone.utc))
-                break
-            except PipelineError as error:
-                if attempt == 2 or str(error) not in {"CF_LIVE_UNAVAILABLE", "CF_LIVE_BYTES_MISMATCH"}:
-                    raise
-                time.sleep(15)
+        verify_after_push(root, args.bundle, args.directory, args.source, GitRepository(root),
+                          lambda: datetime.now(timezone.utc))
     else:
         write_provenance(args.directory, args.source, os.environ["GITHUB_RUN_ID"], args.output)
 

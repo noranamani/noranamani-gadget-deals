@@ -280,6 +280,10 @@ def verify_public(directory, fetcher=fetch):
     for name in sorted(names - {"_headers"}):
         raw, robots = fetcher(name)
         if raw != (directory / name).read_bytes():
+            # Only locally validated public names. Never print response bodies or URLs.
+            label = name if (name in STATIC | {"release-status.json"}
+                             or re.fullmatch(r"[a-z0-9-]{1,80}\.html", name)) else "other"
+            print(f"CF_LIVE_DIFFERENCE file={label}", flush=True)
             raise PipelineError("CF_LIVE_BYTES_MISMATCH")
         if name.endswith(".html"):
             if mode != "production" and "noindex" not in robots.lower():

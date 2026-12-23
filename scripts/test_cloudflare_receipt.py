@@ -116,6 +116,67 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaisesRegex(PipelineError, "HEADERS"):
                 self.live(self.fetch)
 
+    def after_push(self, fetch, sleep, now, guard=None):
+        with patch.object(receipt, "validate_site_publication", side_effect=guard), \
+                patch.object(receipt, "verify_bundle", return_value={"purpose": "site", "sourceCommit": BASE}), \
+                patch.object(receipt, "live_fetcher", return_value=fetch) as factory, \
+                patch.object(receipt.time, "monotonic", side_effect=now), \
+                patch.object(receipt.time, "sleep", side_effect=sleep), patch("builtins.print"):
+            receipt.verify_after_push(self.root, self.bundle, self.checkout, BASE, self.repo, lambda: NOW)
+            factory.assert_called_once_with(180)
+
+    def test_delayed_marker_reads_no_assets_until_current_and_rechecks_every_file(self):
+        seen, waits = [], []
+        def lag(name):
+            seen.append(name)
+            if sum(waits) < 45:
+                return b"previous", "", "application/json"
+            return self.fetch(name)
+        self.after_push(lag, waits.append, lambda: sum(waits))
+        self.assertEqual(waits, [5, 10, 15, 20])
+        self.assertEqual(seen[:5], ["release-status.json"] * 5)
+        self.assertEqual(set(seen[5:]), preview.paths_in(self.site) - {"_headers"})
+        self.assertEqual(seen.count("release-status.json"), 7)
+
+    def test_edge_mix_restarts_validation_and_never_accepts_partial_or_permanent_mismatch(self):
+        seen, waits = [], []
+        def mixed(name):
+            seen.append(name)
+            if name == "comparison-example.html" and not waits:
+                return b"earlier", "", "text/html"
+            return self.fetch(name)
+        self.after_push(mixed, waits.append, lambda: sum(waits))
+        self.assertEqual(waits, [5])
+        self.assertEqual(seen.count("comparison-example.html"), 2)
+        waits.clear()
+        with self.assertRaisesRegex(PipelineError, "CF_LIVE_BYTES_MISMATCH"):
+            self.after_push(lambda n: (b"old", "", ""), waits.append, lambda: sum(waits))
+        self.assertEqual((len(waits), sum(waits)), (7, 135))
+
+    def test_shared_deadline_and_non_transient_errors_stop(self):
+        waits = []
+        with self.assertRaisesRegex(PipelineError, "CF_LIVE_TIMEOUT"):
+            self.after_push(self.fetch, waits.append, iter([0, 0, 181]).__next__)
+        for code in ("CF_PRODUCTION_NOINDEX_PRESENT", "CF_SOURCE_MISMATCH", "CF_LIVE_RESPONSE_INVALID",
+                     "CF_GENERATION_UNCONFIRMED", "CF_LIVE_TIMEOUT", "PRODUCTS_STALE_OR_FUTURE"):
+            with self.subTest(code=code), self.assertRaisesRegex(PipelineError, code):
+                self.after_push(Mock(side_effect=PipelineError(code)), waits.append, lambda: 0)
+        self.assertEqual(waits, [])
+
+    def test_no_reuse_after_outage_or_lapsed_approval(self):
+        waits = []
+        def interrupted(name):
+            if not waits:
+                raise PipelineError("CF_LIVE_UNAVAILABLE")
+            return self.fetch(name)
+        self.after_push(interrupted, waits.append, lambda: sum(waits))
+        self.assertEqual(waits, [5])
+        waits.clear()
+        with self.assertRaisesRegex(PipelineError, "PRODUCTS_STALE_OR_FUTURE"):
+            self.after_push(interrupted, waits.append, lambda: sum(waits),
+                            [None, PipelineError("PRODUCTS_STALE_OR_FUTURE")])
+        self.assertEqual(waits, [5])
+
     def advertise_planner(self, include=True):
         import build_site
         import charger_planner as planner
