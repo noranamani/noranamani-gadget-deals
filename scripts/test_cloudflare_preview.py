@@ -43,6 +43,7 @@ class CloudflarePreviewTests(unittest.TestCase):
                 p.write_text("<urlset>" + "".join(f"<url><loc>{cf.LEGACY}/{n}</loc></url>" for n in sorted(cf.REQUIRED) if n.endswith(".html")) + "</urlset>", encoding="utf-8")
             else:
                 p.write_text("fixture", encoding="utf-8")
+        (self.docs / "404.html").write_bytes(cf.missing_page.CONTENT)
         self.manifest()
         # The real site contract is exercised by existing pipeline integration
         # tests. These fixtures isolate the mirror, path and manifest guards.
@@ -72,7 +73,8 @@ class CloudflarePreviewTests(unittest.TestCase):
         def fetch(name):
             called.append(name)
             return (self.output / name).read_bytes(), "noindex"
-        self.assertEqual(cf.verify_public(self.output, fetch), len(cf.REQUIRED) + 1)
+        self.assertEqual(cf.verify_public(self.output, fetch), len(cf.REQUIRED) + 2)
+        self.assertIn("404.html", called)
         self.assertIn("comparisons.html", called)
         self.assertIn("product-selector.html", called)
         with self.assertRaisesRegex(PipelineError, "CF_PREVIEW_NOINDEX_MISSING"):
@@ -100,6 +102,16 @@ class CloudflarePreviewTests(unittest.TestCase):
         with self.assertRaisesRegex(PipelineError, "CF_MODE_CHANGE_REQUIRES_NEW_GENERATION"):
             self.prepare()
         self.previous["collectedAt"] = (self.now - timedelta(days=1)).isoformat()
+        error_page = self.docs / "404.html"
+        error_page.unlink()
+        self.manifest()
+        with self.assertRaisesRegex(PipelineError, "CF_ERROR_DOCUMENT_MISSING"):
+            self.prepare()
+        error_page.write_bytes(b"<script>not reviewed</script>")
+        self.manifest()
+        with self.assertRaisesRegex(PipelineError, "CF_ERROR_DOCUMENT_INVALID"):
+            self.prepare()
+        error_page.write_bytes(cf.missing_page.CONTENT)
         for name in ("index.html", "sim-optimizer.html"):
             page = self.docs / name
             old = cf.LEGACY + "/" + name
@@ -119,7 +131,9 @@ class CloudflarePreviewTests(unittest.TestCase):
         self.assertNotIn(cf.LEGACY, (self.output / "sitemap.xml").read_text(encoding="utf-8"))
         self.assertIn(cf.SITE + "/sitemap.xml", (self.output / "robots.txt").read_text(encoding="utf-8"))
         self.assertEqual((self.docs / "feed.json").read_bytes(), (self.output / "feed.json").read_bytes())
-        self.assertEqual(cf.verify_public(self.output, lambda n: ((self.output / n).read_bytes(), "")), len(cf.REQUIRED) + 1)
+        self.assertEqual(cf.verify_public(self.output, lambda n: ((self.output / n).read_bytes(), "")), len(cf.REQUIRED) + 2)
+        self.assertEqual((self.output / "404.html").read_bytes(), cf.missing_page.CONTENT)
+        self.assertNotIn("/404", (self.output / "sitemap.xml").read_text(encoding="utf-8"))
         with self.assertRaisesRegex(PipelineError, "CF_PRODUCTION_NOINDEX_PRESENT"):
             cf.verify_public(self.output, lambda n: ((self.output / n).read_bytes(), "noindex"))
 

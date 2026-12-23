@@ -1,5 +1,6 @@
 """Read an already verified clean-URL release without visiting any link."""
 from collections import Counter
+from hashlib import sha256
 from html.parser import HTMLParser
 import json
 import re
@@ -81,8 +82,16 @@ def valid_schema(obj, url, urls):
 
 
 def audit(directory):
+    # The offline reader is deployed independently from the site builder. Permit
+    # exactly the reviewed utility document, including on old/new release diffs.
+    fallback = directory / "404.html"
+    if fallback.is_symlink() or (fallback.exists() and (
+            not fallback.is_file() or fallback.stat().st_size > 8192 or
+            sha256(fallback.read_bytes()).hexdigest() !=
+            "606e4024f44f62372950e0d533d803635987d70053270f0cdfc6d32348264296")):
+        raise ValueError("error-document")
     pages = {p.stem: Page(p.read_text(encoding="utf-8")) for p in sorted(directory.glob("*.html"))
-             if re.fullmatch(r"[a-z0-9-]+\.html", p.name)}
+             if p.name != "404.html" and re.fullmatch(r"[a-z0-9-]+\.html", p.name)}
     errors = []
     urls = {canonical(name) for name in pages}
     raw = (directory / "sitemap.xml").read_bytes()

@@ -424,6 +424,16 @@ class StaticFixture(unittest.TestCase):
 
 
 class StaticAudit(StaticFixture):
+    def test_reviewed_404_is_not_a_search_page_and_other_404_documents_fail(self):
+        from missing_page import CONTENT
+        old = audit(self.root)
+        page = self.root / "404.html"
+        page.write_bytes(CONTENT)
+        self.assertEqual(audit(self.root), old)
+        page.write_bytes(CONTENT.replace(b"noindex", b"index"))
+        with self.assertRaisesRegex(ValueError, "error-document"):
+            audit(self.root)
+
     def test_invalid_fragment_canonical_unlisted_page_duplicate_title_and_schema(self):
         self.assertEqual(audit(self.root)["links"], 16)
         for file, before, after in (

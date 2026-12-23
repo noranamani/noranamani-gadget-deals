@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 import cloudflare_preview as cf
+import missing_page
 from check_live_tools import Response, inspect_current_snapshot, inspect_site, public_url
 from git_pipeline import GitRepository, valid_sha
 from pipeline_common import JST, PipelineError, digest, load_json, parse_json, timestamp, write_json
@@ -65,6 +66,8 @@ def live_fetcher(deadline=None):
         url = public_url(cf.SITE, name)
         request = urllib.request.Request(url, headers={"Cache-Control": "no-cache", "User-Agent": "gadget-release-receipt/1"})
         try:
+            if name == missing_page.NAME:
+                return cf.fetch_missing(opener, min(15, remaining))
             with opener.open(request, timeout=min(15, remaining)) as response:
                 raw = response.read(cf.MAX_BYTES + 1)
                 if response.status != 200 or len(raw) > cf.MAX_BYTES:

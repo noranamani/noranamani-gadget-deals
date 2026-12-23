@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 import reviewed_guides
+import missing_page
 
 from affiliate_quality import displayable, recommendable
 from affiliate_site_audit import audit_affiliate_links
@@ -87,6 +88,10 @@ def main():
         fail("COMPARISON_PAGE_SET_MISMATCH")
     comparison_index = (DOCS / "comparisons.html").read_text(encoding="utf-8")
     sitemap_text = (DOCS / "sitemap.xml").read_text(encoding="utf-8") if site_url else ""
+    missing = DOCS / missing_page.NAME
+    if (missing.is_symlink() or not missing.is_file() or missing.read_bytes() != missing_page.CONTENT
+            or re.search(r"/404(?:\.html)?</loc>", sitemap_text)):
+        fail("MISSING_PAGE_INVALID")
     try:
         reviewed_guides.validate_guides(DOCS, sitemap_text, site_url, guides)
     except (OSError, ValueError) as exc:

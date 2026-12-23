@@ -14,6 +14,7 @@ from sim_optimizer import SIM_STYLE, sim_page
 from product_selector import MAX_PER_CATEGORY, SELECTOR_STYLE, selector_page
 import charger_planner
 import buying_cost
+import missing_page
 import reviewed_guides
 from price_freshness import decorate
 
@@ -948,6 +949,8 @@ def main() -> None:
         encoding="utf-8")
 
     reviewed_guides.write_guides(DOCS, site, layout)
+    # Include the same file in the Windows artifact and the independent Pages build.
+    (DOCS / missing_page.NAME).write_bytes(missing_page.CONTENT)
     (DOCS / "feed.json").write_text(json.dumps({"updatedAt": products.get("updatedAt"), "deals": deals[:20], "priceDrops": price_drop_items[:20]}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     site_url = str(site.get("site_url") or "").rstrip("/")
     robots = "User-agent: *\nAllow: /\n"
