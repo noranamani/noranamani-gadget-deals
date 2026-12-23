@@ -4,7 +4,7 @@ from statistics import median
 import re
 from unicodedata import normalize
 
-from affiliate_quality import merchant_promotion_claim, recommendable
+from affiliate_quality import SIZE, WATTS, merchant_promotion_claim, recommendable
 
 
 # Deliberately keep the selector, comparisons, guide text and other categories unchanged.
@@ -17,6 +17,25 @@ MIN_OBSERVATIONS = 7
 WINDOW = 30
 CHOICES = re.compile(r"選べる|選択可|から選|より選|タイプ選択|サイズ選択|[0-9]\s*種(?:類)?から")
 PORTS = re.compile(r"(?<!\d)(\d{1,2})\s*[- ]?in\s*[- ]?1(?!\d)", re.I)
+# Extra caution in this one-item calculator only. The merchant's card stays intact.
+CONDITIONS = re.compile(
+    r"感謝祭|特価|半額|数量限定|期間中限定|(?<![a-z])sale(?![a-z])|"
+    r"(?:ポイント|P)\s*\d+\s*倍|\d\s*(?:%|円)\s*(?:OFF|オフ|引き?)|"
+    r"\d+\s*(?:個|点|台|枚|本)(?:目|以上で|購入で)", re.I)
+
+
+def title_hint(category, name):
+    """Only literal, unambiguous numeric labels, never a compatibility claim."""
+    text = normalize("NFKC", name).lower()
+    if category == "microsd":
+        tags = {n + unit.upper() for n, unit in SIZE.findall(text)}
+    elif category == "usb-charger":
+        tags = {n + "W" for n in WATTS.findall(text)}
+    elif category == "usb-c-hub":
+        tags = {n + "in1" for n in PORTS.findall(text)}
+    else:
+        return ""
+    return next(iter(tags)) if len(tags) == 1 else ""
 
 
 def observed_prices(item, history, collected, now):
@@ -31,7 +50,7 @@ def observed_prices(item, history, collected, now):
             or not recommendable(item, now) or merchant_promotion_claim(item)):
         return ()
     title = normalize("NFKC", item["name"])
-    if CHOICES.search(title) or len(set(PORTS.findall(title))) > 1:
+    if CHOICES.search(title) or CONDITIONS.search(title) or len(set(PORTS.findall(title))) > 1:
         return ()
     try:
         stamp = datetime.fromisoformat(str(collected).replace("Z", "+00:00"))
@@ -80,7 +99,9 @@ def summary(item, prior):
     reviews = item.get("reviewCount")
     if type(reviews) is not int or reviews < 5:
         detail += " レビューが少ないため、仕様や返品条件も確認してください。"
-    return (f'<details class="cost-history"><summary>今回より安い記録は{len(prior)}回中{lower}回</summary>'
+    hint = title_hint(item["categoryId"], item["name"])
+    return (f'<details class="cost-history"><summary data-cost-label="{hint}">'
+            f'今回より安い記録は{len(prior)}回中{lower}回</summary>'
             f'<p>{detail}</p><p>今回を除く直近30日間の同一商品コードの表示価格。'
             '記録のない日、送料や割引は含みません。将来の値動きは分かりません。</p></details>')
 
@@ -157,13 +178,13 @@ def panel(category):
     return f'''<details id="buying-cost" hidden>
     <summary>送料と別売品を足すと、どちらが安い？<span>2商品の総額・予算との差・過去の価格を比較</span></summary>
     <p>{PILOT[category]}</p>
-    <p class="cost-hint">必要な仕様を満たす商品を2つ選びます。送料込みで追加品も不要なら0円を入力してください。</p>
+    <p class="cost-hint">必要な仕様を満たす商品を2つ選びます。片方の追加額だけでも、もう一方にいくらまでかけられるかが分かります。送料込みで追加品も不要なら0円と入力してください。</p>
     <div class="cost-grid">{fields}</div>
     <div class="cost-bottom"><label>1案あたりの予算（任意・円）<input id="cost-budget" type="text" inputmode="numeric" autocomplete="off"></label>
     <button type="button" id="cost-clear">入力を消す</button></div>
     <div id="cost-verdict" role="status" aria-live="polite" aria-atomic="true"></div>
     <p class="cost-hint">取得時の表示価格に入力額を足した概算です。ポイントやクーポンは含みません。適合・在庫・注文総額は販売先で確認してください。</p>
-    <p class="cost-hint">今回を除く直近30日間に7回以上記録がある商品のうち、価格を比較できるものが対象です。入力額は保存も送信もしません。</p>
+    <p class="cost-hint">今回を除く直近30日間に7回以上記録がある商品が対象です。複数購入や期間限定などの表示がある商品は一部除いています。入力額は保存も送信もしません。</p>
     <p class="cost-hint">広告・PR｜楽天市場の商品を含みます。</p>
     </details><script>{SCRIPT}</script>'''
 
@@ -189,8 +210,24 @@ SCRIPT = r"""(() => {
     if (limit < high) return s + "予算内は " + key + " だけです。";
     return s + "どちらも予算内です。";
   }
+  function threshold(key, price, other, limit) {
+    const peer = key === "A" ? "B" : "A";
+    const gap = other - price;
+    let s = gap < 0 ? key + " は商品代だけで " + peer + " の合計を" + yen(-gap) + "上回ります。" :
+      key + " の送料と別売品の合計が" + yen(gap) + "なら " + peer + " と同額です。" +
+      (gap > 0 ? yen(gap - 1) + "までなら " + key + " のほうが安くなります。" : "");
+    if (limit !== null && limit < other) {
+      s += limit < price ? key + " も商品代だけで予算を超えます。" :
+        "予算内に収めるには " + key + " の追加額を" + yen(limit - price) + "以下にします。";
+    }
+    return s + "実際の追加額は販売先で確認してください。";
+  }
+  function caution(a, b) {
+    if (!a || !b || a === b) return "";
+    return "商品名の表記が異なります（A は" + a + "、B は" + b + "）。必要な仕様を両方が満たすか確認してください。";
+  }
   if (typeof document === "undefined") {
-    if (typeof module !== "undefined") module.exports = {amount, compare};
+    if (typeof module !== "undefined") module.exports = {amount, compare, threshold, caution};
     return;
   }
   function init() {
@@ -278,9 +315,15 @@ SCRIPT = r"""(() => {
       if (invalid) out.textContent = "金額は0〜99,999,999円の整数で入力してください。";
       else if (same) out.textContent = "同じ商品が選ばれています。もう一方を変更してください。";
       else if (!a.row || !b.row) out.textContent = "比較したい2つの商品を選んでください。";
-      else if (a.total === null || b.total === null) out.textContent = "両方の送料と別売品の合計を入力してください。不明なら販売先で確認します。";
       else {
-        out.textContent = "A " + yen(a.total) + " ／ B " + yen(b.total) + "。 " + compare(a.total, b.total, limit);
+        const note = caution(a.row.record.dataset.costLabel, b.row.record.dataset.costLabel);
+        if (a.total === null || b.total === null) {
+          out.textContent = note + (a.total === b.total ? "分かるほうから送料と別売品の合計を入力してください。" :
+            a.total === null ? threshold("A", a.row.price, b.total, limit) :
+            threshold("B", b.row.price, a.total, limit));
+          return;
+        }
+        out.textContent = note + "A " + yen(a.total) + " ／ B " + yen(b.total) + "。 " + compare(a.total, b.total, limit);
         if (!counted && event && event.isTrusted && typeof window.gtag === "function") {
           counted = true;
           try { window.gtag("event", "buying_cost_compared"); } catch (_) {}
