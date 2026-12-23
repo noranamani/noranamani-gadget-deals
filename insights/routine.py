@@ -128,9 +128,15 @@ def check_saved(root, saved, site, titles, today):
             layout = prepress.layout_inputs(key, reader)
             body = prepress.once(layout["body"], "<h1>", '<h1 id="page-heading" tabindex="-1">')
             page = workspace.read(workspace.checked(site / (slug + ".html")))
+            # The public renderer now directs the sole breadcrumb home to "/".
+            # Allow that exact serialization only. No changes to supplied text,
+            # tool paths, destination host, advertising, or the draft validator.
+            crumb = '<nav class="breadcrumb" aria-label="パンくず"><a href="index.html">ホーム</a>'
+            direct = prepress.once(body, crumb, crumb.replace('href="index.html"', 'href="/"'))
             if (titles[slug] != title + " | noranamani GADGET DEALS"
                     or page.count("<main") != 1 or page.count("</main>") != 1
-                    or '<main class="main-content">' + body + '</main>' not in page):
+                    or not any('<main class="main-content">' + allowed + '</main>' in page
+                               for allowed in (body, direct))):
                 raise ValueError("released-body")
             matched.append(key)
         except ERRORS:
