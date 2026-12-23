@@ -131,6 +131,36 @@ class TestObservation(unittest.TestCase):
         self.assertNotIn(note, build_site.product_card(item, placement="category-card",
                                                        cost_record=note, price_uncertain=True))
 
+    def test_single_item_quote_omits_promotion_conditions_only_from_pilot(self):
+        item, data = sample()
+        for name in ("感謝祭P10倍", "台数限定特価", "２個目半額", "３点購入で１点無料",
+                     "新店１０％ＯＦＦ", "900円引き", "Ｐ ５倍", "ポイント10倍",
+                     "SALE期間中限定値下げ", "sALe【3in1】", "数量限定"):
+            candidate = dict(item, name="USB-C ハブ " + name)
+            self.assertFalse(markup(candidate, data), name)
+            self.assertIn(name, build_site.product_card(candidate, placement="category-card"))
+        for name in ("USB-C ハブ 3in1", "USBハブ 充電60% ON/OFF", "USB-C ハブ 2個セット",
+                     "USB-C ハブ Salesman", "USBハブ 60Hz 3ポート"):
+            self.assertTrue(markup(dict(item, name=name), data), name)
+
+    def test_title_text_cannot_become_attributes_or_an_inferred_spec(self):
+        for category, title, tag in (
+                ("microsd", "microSD １２８ ＧＢ", "128GB"),
+                ("microsd", "microSD 128GB/64GB", ""),
+                ("microsd", "microSD 10GB/s 100MB/s", ""),
+                ("usb-charger", "充電器 PD 65w / 65W", "65W"),
+                ("usb-charger", "充電器 30W / 65W", ""),
+                ("usb-charger", "充電器 10Wh", ""),
+                ("usb-c-hub", 'ハブ ４-in-１" onfocus="1', "4in1"),
+                ("usb-c-hub", "ハブ 3 USBポート 4K", ""),
+                ("usb-c-hub", "ハブ 6in1 7in1", ""),
+                ("other", "ハブ 6in1", "")):
+            self.assertEqual(c.title_hint(category, title), tag)
+        item, data = sample()
+        result = markup(dict(item, name='USB-C ハブ 4in1" onfocus="bad'), data)[0]
+        self.assertIn('data-cost-label="4in1"', result)
+        self.assertNotIn("onfocus", result)
+
     def test_panel_has_no_destination_form_or_values_in_events(self):
         for key in c.PILOT:
             panel = c.panel(key)
@@ -147,7 +177,15 @@ class TestObservation(unittest.TestCase):
     def test_production_js_math_and_formats(self):
         check = r"""
         const assert=require("node:assert/strict");
-        const {amount, compare}=module.exports;
+        const {amount, compare, threshold, caution}=module.exports;
+        assert.equal(caution("65W","65W"), "");
+        assert.equal(caution("", "128GB"), "");
+        assert.match(caution("64GB", "128GB"), /A は64GB、B は128GB/);
+        assert.match(threshold("A", 1000, 1700, 1500), /700円なら B と同額.*699円.*A.*500円以下/);
+        assert.match(threshold("B", 1100, 1099, 1000), /B は商品代だけで A .*1円上回.*予算を超え/);
+        assert.match(threshold("B", 1100, 1100, null), /0円なら A と同額/);
+        assert.doesNotMatch(threshold("A", 1100, 1100, null), /安く|予算/);
+        assert.match(threshold("A", 99, 100, 99), /1円なら B と同額.*0円まで.*0円以下/);
         assert.equal(amount(""),null);
         assert.equal(amount(" ５，０００ "),5000);
         assert.equal(amount("0"),0);
@@ -161,6 +199,13 @@ class TestObservation(unittest.TestCase):
         for (let x=0;x<10000;x++) {
           const a=100+(x*61)%3000,b=100+(x*53)%2800,limit=(x*961)%4000;
           const out=compare(a,b,limit);
+          const hint=threshold("A",a,b,limit);
+          const money=n=>n.toLocaleString("ja-JP")+"円";
+          assert.ok(hint.includes(money(Math.abs(b-a))+(a>b?"上回":"なら")));
+          assert.equal(hint.includes("安く"),a<b);
+          assert.equal(hint.includes("予算"),limit<b);
+          if(a<b) assert.ok(hint.includes(money(b-a-1)+"まで"));
+          if(limit<b && a<=limit) assert.ok(hint.includes(money(limit-a)+"以下"));
           const valid=[a,b].filter(n=>n<=limit).length;
           assert.ok(out.includes(valid===2?"どちらも予算内":valid===0?"足りません":"だけ"));
           assert.ok(out.startsWith(a===b?"合計は同額":a<b?"A が":"B が"));
