@@ -178,7 +178,7 @@ def panel(category):
     return f'''<details id="buying-cost" hidden>
     <summary>送料と別売品を足すと、どちらが安い？<span>2商品の総額・予算との差・過去の価格を比較</span></summary>
     <p>{PILOT[category]}</p>
-    <p class="cost-hint">必要な仕様を満たす商品を2つ選びます。片方の追加額だけでも、もう一方にいくらまでかけられるかが分かります。送料込みで追加品も不要なら0円と入力してください。</p>
+    <p class="cost-hint">商品名の数字は目印です。同じ表記でも仕様を確かめてください。2つ選ぶと、送料と別売品の差がいくらで逆転するか分かります。追加額が分かった側から入力し、不要なら0円にします。</p>
     <div class="cost-grid">{fields}</div>
     <div class="cost-bottom"><label>1案あたりの予算（任意・円）<input id="cost-budget" type="text" inputmode="numeric" autocomplete="off"></label>
     <button type="button" id="cost-clear">入力を消す</button></div>
@@ -210,6 +210,20 @@ SCRIPT = r"""(() => {
     if (limit < high) return s + "予算内は " + key + " だけです。";
     return s + "どちらも予算内です。";
   }
+  function gapBeforeExtras(a, b, limit) {
+    const gap = Math.abs(a - b);
+    const [low, high] = a < b ? ["A", "B"] : ["B", "A"];
+    let s = gap === 0 ? "商品代は同額です。送料と別売品の差が、そのまま合計の差になります。" :
+      "商品代は " + low + " が" + yen(gap) + "安いです。" +
+      low + " の送料と別売品の合計が " + high + " より" + yen(gap) + "高いと総額は同じ、" +
+      yen(gap + 1) + "以上高いと " + high + " のほうが安くなります。";
+    if (limit === null) return s;
+    if (limit < Math.min(a, b)) return s + "どちらも商品代だけで予算を超えます。";
+    const room = (key, n) => n > limit ? key + " は商品代で予算を超えます。" :
+      n === limit ? key + " は追加費用がなければ予算どおりです。" :
+      key + " は追加" + yen(limit - n) + "まで予算内です。";
+    return s + room("A", a) + room("B", b);
+  }
   function threshold(key, price, other, limit) {
     const peer = key === "A" ? "B" : "A";
     const gap = other - price;
@@ -227,7 +241,7 @@ SCRIPT = r"""(() => {
     return "商品名の表記が異なります（A は" + a + "、B は" + b + "）。必要な仕様を両方が満たすか確認してください。";
   }
   if (typeof document === "undefined") {
-    if (typeof module !== "undefined") module.exports = {amount, compare, threshold, caution};
+    if (typeof module !== "undefined") module.exports = {amount, compare, gapBeforeExtras, threshold, caution};
     return;
   }
   function init() {
@@ -252,7 +266,9 @@ SCRIPT = r"""(() => {
       entries.forEach((row, index) => {
         const option = document.createElement("option");
         option.value = String(index);
-        option.textContent = (index + 1) + ". " + yen(row.price) + "｜" + row.shop + "｜" + row.title;
+        const hint = row.record.dataset.costLabel;
+        option.textContent = (index + 1) + ". " + (hint ? hint + "｜" : "") +
+          yen(row.price) + "｜" + row.shop + "｜" + row.title;
         pick.appendChild(option);
       });
       const chosen = () => pick.value === "" ? null : entries[Number(pick.value)];
@@ -318,7 +334,7 @@ SCRIPT = r"""(() => {
       else {
         const note = caution(a.row.record.dataset.costLabel, b.row.record.dataset.costLabel);
         if (a.total === null || b.total === null) {
-          out.textContent = note + (a.total === b.total ? "分かるほうから送料と別売品の合計を入力してください。" :
+          out.textContent = note + (a.total === b.total ? gapBeforeExtras(a.row.price, b.row.price, limit) :
             a.total === null ? threshold("A", a.row.price, b.total, limit) :
             threshold("B", b.row.price, a.total, limit));
           return;
