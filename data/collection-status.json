@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "collectedAt": "2026-12-22T21:10:09.113226Z",
-  "sourceCommit": "572dbbe89d9b6115520f0daf4c10191a5737567f",
-  "productsSha256": "165378b95d5c0bc26a4791f53107a3f61c9f652278127cbcf937af3fcc96b189",
-  "historySha256": "db0f3e449c4039e9954f730efb5d33cd77e0c876b11de5bf1fd2861fe742c338",
+  "collectedAt": "2026-12-23T21:10:08.358332Z",
+  "sourceCommit": "c42ff68a4ada8e8a954f0dfb753ccdc6bdf9e79d",
+  "productsSha256": "1d39270dd70cc1fc9d3a2ea8274fad8ce3a1cf0d96bc1850d31ab74860df0c73",
+  "historySha256": "04c92b2463daa721244ac1d06c6d31cd247a9dfcf3b2833c696700dfb74b35b5",
   "queriesSha256": "3405fa02412fbc07ca96cb27f10deba378b799d2d87ab3b994fb541a2f6f1567",
   "siteConfigSha256": "7b6456fc1ca5d95042d3415faf6b7511452614ac86b4945832e59401819a0698",
   "affiliateVerified": true,
@@ -22,7 +22,7 @@
     },
     {
       "id": "wireless-charger",
-      "fetchedUnique": 55,
+      "fetchedUnique": 54,
       "displayed": 18
     },
     {
@@ -52,7 +52,7 @@
     },
     {
       "id": "mobile-router",
-      "fetchedUnique": 39,
+      "fetchedUnique": 38,
       "displayed": 18
     },
     {
@@ -72,14 +72,14 @@
     },
     {
       "id": "portable-ssd",
-      "fetchedUnique": 55,
+      "fetchedUnique": 56,
       "displayed": 18
     }
   ],
   "historyPreservation": {
-    "previousKeys": 837,
-    "previousRecords": 28924,
-    "currentKeys": 843,
-    "currentRecords": 29533
+    "previousKeys": 843,
+    "previousRecords": 29533,
+    "currentKeys": 846,
+    "currentRecords": 30141
   }
 }
