@@ -77,8 +77,9 @@ class CloudflarePreviewTests(unittest.TestCase):
         self.assertIn("product-selector.html", called)
         with self.assertRaisesRegex(PipelineError, "CF_PREVIEW_NOINDEX_MISSING"):
             cf.verify_public(self.output, lambda n: ((self.output / n).read_bytes(), ""))
-        with self.assertRaisesRegex(PipelineError, "CF_LIVE_BYTES_MISMATCH"):
+        with patch("builtins.print") as output, self.assertRaisesRegex(PipelineError, "CF_LIVE_BYTES_MISMATCH"):
             cf.verify_public(self.output, lambda n: (b"wrong" if n == "feed.json" else (self.output / n).read_bytes(), "noindex"))
+        output.assert_called_once_with("CF_LIVE_DIFFERENCE file=feed.json", flush=True)
 
     def test_duplicate_generation_preserves_previous_release(self):
         self.assertTrue(self.prepare())
