@@ -126,14 +126,15 @@ def page_rows(stream, titles, today):
         if metric in group and group[metric] != v:
             raise ValueError("duplicate metric")
         group[metric] = v
-        periods.setdefault(key, set()).add((start, end))
+        if v is not None:
+            periods.setdefault(key, set()).add((start, end))
     results = []
     for (first, last, key), values in sorted(table.items()):
         page, audience, path, family = key
         start, end = date.fromisoformat(first), date.fromisoformat(last)
         stamp = (start, end)
         length = 0
-        while stamp in periods[key] and (stamp[1] - stamp[0]).days == 6 and length < 8:
+        while stamp in periods.get(key, ()) and (stamp[1] - stamp[0]).days == 6 and length < 8:
             length += 1
             stamp = stamp[0] - timedelta(days=7), stamp[1] - timedelta(days=7)
         total = values.get("gadget_navigation")
@@ -141,7 +142,9 @@ def page_rows(stream, titles, today):
         if total is not None and sum(parts) > total:
             raise ValueError("navigation-total")
         message = "流入内訳を確認"
-        if audience == "rakuten":
+        if not measured(values):
+            message = "すべて空欄。観測週として数えない"
+        elif audience == "rakuten":
             message = "注文と確定を別々に確認。クリックから収益は推定しない"
         elif audience == "owner":
             message = "運営確認を施策評価から除外"
@@ -163,11 +166,57 @@ def page_rows(stream, titles, today):
     return results
 
 
+def measured(values):
+    return any(value is not None for value in values.values())
+
+
+def week_scope(row):
+    """One group belongs to one scope. A path is neither an order nor a unique visitor."""
+    page = row["page"]
+    if not measured(row["metrics"]):
+        return "blank"
+    if row["audience"] == "owner":
+        return "owner"
+    if row["audience"] == "rakuten":
+        return "mapped" if page.startswith("id-mapped/") else "merchant-" + page
+    if page == "property":
+        return "property"
+    if row["pathFamily"] == "note-campaign":
+        return "campaign"
+    if row["pathFamily"] == "legacy-path":
+        return "legacy"
+    if row["observedPath"] != ("/" if page == "index" else "/" + page):
+        return "alias"
+    if page.startswith("guide-") and row["start"] < str(RELEASED.get(page[6:], date.min)):
+        return "unreleased"
+    return row["audience"]
+
+
+def coverage(rows, start, end):
+    if (end - start).days != 6 or end.weekday() != 6:
+        raise ValueError("coverage-week")
+    groups = {}
+    analytics = search = 0
+    for row in rows:
+        if (row["start"], row["end"]) != (str(start), str(end)):
+            continue
+        scope = week_scope(row)
+        groups[scope] = groups.get(scope, 0) + 1
+        if scope in ("unknown", "owner-excluded"):
+            real = {key for key, value in row["metrics"].items() if value is not None}
+            analytics += bool(real - {"impressions", "searchClicks"})
+            search += bool(real & {"impressions", "searchClicks"})
+    count = sum(groups.get(scope, 0) for scope in ("unknown", "owner-excluded"))
+    return {"state": "matched" if count else "no_matching_rows", "rows": count, "groups": groups,
+            "analyticsGroups": analytics, "searchGroups": search}
+
+
 def article_week(rows, titles, start, end):
     """One exact week, no joins across aliases, audiences, campaign and merchant reports."""
     if (end - start).days != 6 or end.weekday() != 6:
         raise ValueError("article-week")
-    week = [r for r in rows if (r["start"], r["end"]) == (str(start), str(end))]
+    week = [r for r in rows if (r["start"], r["end"]) == (str(start), str(end))
+            and week_scope(r) in ("unknown", "owner-excluded", "mapped", "campaign")]
 
     def direct(page):
         return [r for r in week if (r["page"] == page and r["pathFamily"] == "root-path"
@@ -182,13 +231,14 @@ def article_week(rows, titles, start, end):
         campaign = "campaign/guide_" + key.replace("-", "_")
         active = start >= day
         paths = [p for p in TOPICS[key].routes if p in titles]
-        observations = direct(slug) if active else []
+        observations = [r for r in direct(slug) if r["audience"] != "rakuten"] if active else []
         referrals = [r for r in week if r["page"] == campaign and
                      r["audience"] in ("unknown", "owner-excluded")] if active else []
         guides[slug] = {"firstDay": str(day), "routes": paths, "onPage": observations,
                         "status": ("before-first-week" if not active else
-                                   "observed" if observations or referrals else "no-rows"),
-                        "noteCampaign": referrals}
+                                   "observed" if observations else "no-rows"),
+                        "noteCampaign": referrals,
+                        "merchant": [r for r in direct(slug) if r["audience"] == "rakuten"] if active else []}
         if active:
             routes.update(paths)
     return {"start": str(start), "end": str(end), "guides": guides,

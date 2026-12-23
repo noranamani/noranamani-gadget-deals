@@ -9,7 +9,7 @@ from pathlib import Path
 import sys
 
 HOME = Path(__file__).resolve().parent
-WORKER = "8418d1cafeaf1da61daf758099379a6c7bb9fe8f1d21259d664192255f6ff66e"
+WORKER = "4b718256ff9da264a253afd77b28e34e5f410dce01b6f7e339cd3715779c427e"
 
 
 def need(ok, message):

@@ -12,13 +12,13 @@ import sys
 JST = timezone(timedelta(hours=9))
 HOME = Path(__file__).resolve().parent
 LAUNCH = HOME.parent / "f2311a0"  # Preserve the registered tasks and their working directory.
-KIT = HOME.parent / "weekly-bridge-v2"
+KIT = HOME.parent / "weekly-bridge-v3"
 INBOX = HOME.parent.parent / "media-review"
 DRIVE = Path("D:/GoogleDrive")
 SITE = KIT / "reference-8b2cdf2"
 REVIEW = HOME.parent.parent / "gadget-review"
 LOGS = HOME / "logs"
-PIN = "fda9ccc40127cb087c39701fe0d0ee605f8a5f1d2b125bced0069febce407a85"
+PIN = "d5a27089088936f106faa16befcd57fa9ba1d050a6308f6ac92bc84c1aeab45b"
 PHASES = ("daily", "weekly")
 FEEDS = ("trends", "network", "news_release", "product", "support")
 SUCCESS = ("ok", "unchanged")
@@ -43,7 +43,7 @@ def validate_kit(kit):
     index = plain(root / "sha256.json")
     need(sha(index) == PIN, "manifest-mismatch")
     items = json.loads(index.read_bytes())
-    need(len(items) == 59, "manifest-count")
+    need(len(items) == 60, "manifest-count")
     seen = set()
     for file in root.rglob("*"):
         plain(file)
@@ -127,7 +127,8 @@ def summarize(phase, run, status, code, now):
                 value = data[key]
                 need(type(value) is int or value in ("missing", "ready", "invalid", "blocked",
                      "not-supplied", "no-rows", "ok", "done", "kept", "review", "observed",
-                     "different-week", "no-current-period", "baseline"), "unexpected-status")
+                     "different-week", "no-current-period", "no-page-observations", "no-observations",
+                     "baseline"), "unexpected-status")
                 out[key] = value
     return out
 
@@ -208,7 +209,7 @@ def private_view(now, persist):
     # Called after pin verification in isolated mode, never importing from the operator's PATH.
     sys.path.insert(0, str(KIT))
     try:
-        from insights import decisions, feedback, measure, routine, workspace
+        from insights import decisions, feedback, measure, routine, summary, workspace
         from insights.sitecheck import audit
     finally:
         sys.path.pop(0)
@@ -239,16 +240,18 @@ def private_view(now, persist):
                 elif source == "weekly":
                     weeks = measure.weekly(stream, day)["weeks"]
                     week = weeks[0]
-                    view[source] = ({"state": "matched", "values": week} if week["to"] == str(last)
-                                    else {"state": "different_week", "through": week["to"]})
+                    if week["to"] != str(last):
+                        view[source] = {"state": "different_week", "through": week["to"]}
+                    else:
+                        status = "matched" if measure.measured(week["values"]) else "no_matching_rows"
+                        view[source] = {"state": status, "values": week}
                 else:
                     rows = measure.page_rows(stream, titles, day)
                     articles = measure.article_week(rows, titles, first, last)
-                    count = sum((r["start"], r["end"]) == (str(first), str(last)) for r in rows)
-                    view[source] = {"state": "matched" if count else "no_matching_rows",
-                                    "rows": count, "articles": articles}
+                    view[source] = {**measure.coverage(rows, first, last), "articles": articles}
             except routine.ERRORS:
                 view[source] = {"state": "invalid"}
+        rankings = {}
         prior = workspace.checked(root / "reports" / f"feedback-{last - timedelta(days=7)}.json")
         try:
             rankings = feedback.positions(routine.export(root, "search"), titles, last, weeks=8)
@@ -272,6 +275,7 @@ def private_view(now, persist):
         if persist:
             workspace.save(root / "reports" / f"decision-{last}.json", view["decision"])
             workspace.save(root / "reports" / f"review-{day}.json", view)
+            summary.save(root, summary.render(view, weeks, rows, rankings))
         return {"queue": len(view["actions"]), "models": len(view["devices"]),
                 "existing": sum(bool(a["target"]) for a in view["actions"]),
                 "signals": state, "weeklyInput": view["weekly"]["state"],

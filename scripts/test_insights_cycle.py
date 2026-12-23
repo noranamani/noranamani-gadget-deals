@@ -210,6 +210,35 @@ class Rounds(f.StaticFixture):
         self.assertEqual(self.weekly(now=f.NOW + timedelta(days=7))["stages"]["reviewsDue"], 1)
         self.assertEqual(len(workspace.inventory(self.private)), 2)
 
+    def test_only_an_account_then_a_late_page_does_not_freeze_or_redraft(self):
+        self.daily()
+        merchant = SPAN + "account,rakuten,orders,0\n"
+        (self.folder / "pages.csv").write_bytes((f.MEASURES + merchant).encode())
+        original = self.weekly(1)["stages"]
+        self.assertEqual((original["pages"], original["pagesReason"]), ("baseline", "no-page-observations"))
+        self.assertFalse(list(self.reports.glob("cycle-*-pages.json")))
+        (self.folder / "pages.csv").write_bytes((PAGES + merchant).encode())
+        with patch.object(workspace, "plan", side_effect=AssertionError("second topic")):
+            state = self.weekly(1)["stages"]
+            self.assertEqual((state["pages"], state["topics"], state["made"]), ("done", "kept", 0))
+            self.assertEqual(self.weekly(1)["stages"]["pages"], "kept")
+
+    def test_empty_site_then_real_zero_and_no_route_observations(self):
+        now = f.NOW + timedelta(days=7)
+        span = "2026-12-14,2026-12-20,"
+        weekly = f.WEEK + "ガジェット," + span + SPAN + "検索表示,回,,0\n"
+        (self.folder / "weekly.csv").write_bytes(weekly.encode())
+        (self.folder / "pages.csv").write_bytes((f.MEASURES + span + "/sim-optimizer,unknown,views,\n").encode())
+        first = self.weekly(0, now)["stages"]
+        self.assertEqual(first["weekly"], "no-rows")
+        self.assertFalse(list(self.reports.glob("cycle-*-weekly.json")))
+        (self.folder / "weekly.csv").write_bytes(weekly.replace("回,,", "回,0,").encode())
+        second = self.weekly(0, now)["stages"]
+        self.assertEqual((second["weekly"], second["pages"]), ("done", "no-rows"))
+        self.assertFalse(list(self.reports.glob("cycle-*-pages.json")))
+        (self.folder / "pages.csv").write_bytes((f.MEASURES + span + "/sim-optimizer,unknown,views,0\n").encode())
+        self.assertEqual(self.weekly(0, now)["stages"]["pages"], "done")
+
     def test_recover_measurements_without_replaying_drafts(self):
         self.daily()
         (self.folder / "weekly.csv").write_bytes(b"")
