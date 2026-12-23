@@ -11,11 +11,14 @@ VIEWS = 50
 RAKUTEN_CLICKS = 30
 
 
-def positions(stream, titles, last):
+def positions(stream, titles, last, *, weeks=2):
     if stream is None:
         return {}
     allowed = {SITE + "/" + ("" if k == "index" else k): k for k in titles}
-    periods = {str(d): str(d - timedelta(days=6)) for d in (last, last - timedelta(days=7))}
+    if type(weeks) is not int or not 1 <= weeks <= 8:
+        raise ValueError("report-window")
+    periods = {str(d): str(d - timedelta(days=6))
+               for d in (last - timedelta(weeks=i) for i in range(weeks))}
     seen = {}
     reader = csv.reader(stream, strict=True)
     if next(reader, [])[:5] != ["実行ID", "サイト", "開始日", "終了日", "種類"]:

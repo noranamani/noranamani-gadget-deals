@@ -1,5 +1,5 @@
 """No network, production task, publisher or live workspace access."""
-from datetime import datetime
+from datetime import datetime, timedelta
 from importlib.util import module_from_spec, spec_from_file_location
 import json
 import os
@@ -52,7 +52,7 @@ class ClockTests(unittest.TestCase):
         with TemporaryDirectory() as folder:
             root = Path(folder).resolve()
             rows = {}
-            for i in range(58):
+            for i in range(59):
                 item = root / str(i)
                 item.write_bytes(b"sample")
                 rows[item.name] = rc.sha(item)
@@ -156,6 +156,7 @@ class ClockTests(unittest.TestCase):
         row = status()
         payload = json.dumps(row).encode()
         with patch.object(rc, "preflight"), patch.object(rc, "output") as log, \
+                patch.object(rc, "evaluation_time", return_value=TUESDAY), \
                 patch.object(rc, "plain") as file, patch.object(rc, "private_view", side_effect=ValueError), \
                 patch.object(rc.subprocess, "CREATE_NO_WINDOW", 0, create=True), \
                 patch.object(rc.subprocess, "run") as child:
@@ -167,6 +168,43 @@ class ClockTests(unittest.TestCase):
             file.return_value.read_bytes.return_value = b"{}"
             self.assertEqual(rc.start("weekly", True, True, TUESDAY), 1)
             self.assertEqual(log.call_args.args[0]["status"], "stopped")
+
+    def test_assessment_follows_completed_fetch_but_receipt_retains_start(self):
+        beginning = TUESDAY.replace(hour=12, microsecond=637482)
+        captured = beginning.replace(second=1, microsecond=0)
+        finished = captured + timedelta(seconds=2)
+        payload = json.dumps(status("daily", **dict.fromkeys(rc.FEEDS, "ok"))).encode()
+        def review(at, save):
+            self.assertTrue(save)
+            if at < captured:
+                raise ValueError("observation-date-or-source")
+            return {"feedback": 0, "weeklyInput": "matched"}
+        with patch.object(rc, "preflight"), patch.object(rc, "output") as log, \
+                patch.object(rc, "receive_week", return_value={"status": "LOCAL_ONLY"}), \
+                patch.object(rc, "plain") as file, patch.object(rc, "private_view", side_effect=review) as view, \
+                patch.object(rc, "datetime") as clock, \
+                patch.object(rc.subprocess, "CREATE_NO_WINDOW", 0, create=True), \
+                patch.object(rc.subprocess, "run") as child:
+            file.return_value.read_bytes.return_value = payload
+            child.return_value = subprocess.CompletedProcess([], 0, payload)
+            clock.now.return_value = finished
+            self.assertEqual(rc.start("daily", True, True, beginning), 0)
+            view.assert_called_once_with(finished, True)
+            child.assert_called_once()
+            self.assertEqual(log.call_args.args[1], beginning)
+            clock.now.return_value = beginning
+            self.assertEqual(rc.start("daily", True, True, beginning), 2)
+            self.assertEqual(log.call_args.args[0]["review"]["reason"], "observation-date-or-source")
+            self.assertEqual(child.call_count, 2)
+
+    def test_clock_change_cannot_cross_receipt_or_report_window(self):
+        thursday = TUESDAY.replace(day=24, hour=9, minute=59)
+        with patch.object(rc, "datetime") as clock:
+            for end in (thursday - timedelta(seconds=1), thursday + timedelta(days=1),
+                        thursday + timedelta(minutes=1)):
+                clock.now.return_value = end
+                with self.assertRaises(ValueError):
+                    rc.evaluation_time(thursday)
 
     @unittest.skipUnless(os.name == "nt", "Windows PowerShell mock")
     def test_operator_simulation(self):
