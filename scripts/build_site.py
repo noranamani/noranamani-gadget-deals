@@ -13,6 +13,7 @@ from affiliate_quality import (displayable, listing_period, merchant_promotion_c
 from sim_optimizer import SIM_STYLE, sim_page
 from product_selector import MAX_PER_CATEGORY, SELECTOR_STYLE, selector_page
 import charger_planner
+import buying_cost
 import reviewed_guides
 from price_freshness import decorate
 
@@ -153,7 +154,8 @@ def affiliate_attrs(item: dict, placement: str) -> str:
 
 
 def product_card(item: dict, editorial_reason: str = "", sort_order: int = 0,
-                 price_uncertain: bool = False, placement: str = "card") -> str:
+                 price_uncertain: bool = False, placement: str = "card", *,
+                 cost_record: str = "") -> str:
     now = datetime.now(timezone.utc)
     period = listing_period(item, now)
     price_uncertain = price_uncertain or variant_price_uncertain(item)
@@ -214,7 +216,7 @@ def product_card(item: dict, editorial_reason: str = "", sort_order: int = 0,
         <h3><a class="product-title-link" href="{esc(item.get('url'))}" rel="sponsored nofollow noopener" target="_blank"{affiliate_attrs(item, placement + ":title")}>{esc(item.get('name'))}</a></h3>
         {price_html}
         {meta_html}
-        {history_line}
+        {history_line}{cost_record if safe and placement == "category-card" else ""}
         {variant_note}
         {reason}
         <div class="shop">{esc(item.get('shopName'))}</div>
@@ -599,6 +601,7 @@ def main() -> None:
     site = load(CONFIG / "site.json", {})
     site = {**site, "_planner_built": True}
     products = load(DATA / "products.json", {"categories": [], "deals": [], "stats": {}})
+    cost_history = load(DATA / "history.json", {})
     site["_price_data_updated_at"] = products.get("updatedAt")
     editorial = load(DATA / "editorial.json", {})
     comparison_config = load(CONFIG / "comparisons.json", {"pages": []})
@@ -825,10 +828,13 @@ def main() -> None:
         ordered.sort(key=lambda x: (not quality_ok(x),
                                    not (quality_ok(x) and x.get("code") == top_code),
                                    -float(x.get("score") or 0)))
+        records = buying_cost.observations(category_id, ordered, cost_history,
+                                           products.get("updatedAt"), display_clock)
         cards = []
         for index, item in enumerate(ordered):
             reason = "比較ピック" if quality_ok(item) and item.get("code") == top_code else ""
-            cards.append(product_card(item, reason, index, placement="category-card"))
+            cards.append(product_card(item, reason, index, placement="category-card",
+                                      cost_record=records.get(index, "")))
 
         score_top = sorted((item for item in ordered if quality_ok(item)),
                            key=lambda x: -float(x.get("score") or 0))[:5]
@@ -845,13 +851,15 @@ def main() -> None:
         sort_toolbar = '''<div class="sort-toolbar"><span>並べ替え</span><div class="sort-buttons"><button type="button" class="active" data-sort="default">おすすめ順</button><button type="button" data-sort="score">比較スコア順</button><button type="button" data-sort="price">価格が安い順</button><button type="button" data-sort="reviews">レビュー件数順</button><button type="button" data-sort="drop">値下がり順</button></div></div>'''
         breadcrumb = f'''<nav class="breadcrumb" aria-label="パンくず"><a href="index.html">ホーム</a><span>›</span><span>{esc(cat.get('name'))}</span></nav>'''
         category_body = f'''{breadcrumb}<section class="hero compact category-hero"><p class="eyebrow">毎日自動更新</p><h1>{esc(cat.get('name'))}の価格比較</h1><p>{esc(summary_text)}</p><div class="stats"><span>掲載商品 {len(ordered)}</span><span>検索条件 {esc(cat.get('keyword'))}</span><span>最終更新 {esc(updated)}</span></div></section><section class="guide-box"><h2>選ぶときのチェックポイント</h2>{watch_html if watch_html else '<p>価格だけでなく、レビュー、送料、ポイント、価格履歴も合わせて比較してください。</p>'}</section>{compare_table}<section><div class="section-head"><h2>商品一覧</h2><span>{len(ordered)}件</span></div>{sort_toolbar}<div class="grid" id="category-products">{''.join(cards)}</div></section><p class="updated">最終データ更新: {esc(updated)}</p>'''
-        category_body = category_body.replace("</section>", "</section>" + decision_block(category_id), 1)
+        cost_panel = buying_cost.panel(category_id) if len(records) >= 2 else ""
+        category_body = category_body.replace("</section>", "</section>" + decision_block(category_id) + cost_panel, 1)
         description = f"{cat.get('name')}の価格、レビュー、送料、ポイント、価格履歴を比較。毎日更新。"
         if category_id in DECISIONS:
             question, advice, _ = DECISIONS[category_id]
             description = f"{cat.get('name')}の価格比較。{question} {advice} レビュー件数・送料・価格履歴も確認できます。"
         (DOCS / category_filename(category_id)).write_text(
-            layout(site, f"{cat.get('name')}の価格比較", category_body, description, category_id, canonical_file=category_filename(category_id)),
+            layout(site, f"{cat.get('name')}の価格比較", category_body, description, category_id,
+                   canonical_file=category_filename(category_id), page_css=buying_cost.STYLE if records else ""),
             encoding="utf-8",
         )
 
