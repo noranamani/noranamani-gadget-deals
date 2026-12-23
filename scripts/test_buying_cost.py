@@ -174,6 +174,28 @@ class TestObservation(unittest.TestCase):
             self.assertIn('role="status"', panel)
 
     @unittest.skipUnless(shutil.which("node"), "Node required for JS checks")
+    def test_difference_before_either_extra_is_known(self):
+        check = r"""
+        const assert=require("node:assert/strict");
+        const {gapBeforeExtras:gap}=module.exports;
+        const first=gap(2640, 2680, null);
+        assert.match(first, /A が40円安い/);
+        assert.match(first, /A の送料と別売品の合計が B より40円高いと総額は同じ、41円以上高いと B/);
+        assert.doesNotMatch(first, /予算|無料/);
+        assert.match(gap(2680,2640,2670), /B が40円安い/);
+        assert.match(gap(2680,2640,2670), /B の送料と別売品の合計が A より40円高いと総額は同じ、41円以上高いと A/);
+        assert.match(gap(2680,2640,2670), /A は商品代で予算を超えます。B は追加30円まで/);
+        assert.match(gap(1,2,2), /2円以上高いと B .*A は追加1円まで.*B は追加費用がなければ/);
+        assert.match(gap(123,123,null), /商品代は同額です。/);
+        assert.doesNotMatch(gap(123,123,null), /安い|安く|1円/);
+        assert.match(gap(123,123,0), /どちらも商品代だけで/);
+        assert.match(gap(99999999,1,null), /99,999,999円以上高いと A/);
+        """
+        run = subprocess.run(["node", "-"], input=c.SCRIPT + "\n" + check, timeout=10,
+                             capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(run.returncode, 0, run.stderr[:350])
+
+    @unittest.skipUnless(shutil.which("node"), "Node required for JS checks")
     def test_production_js_math_and_formats(self):
         check = r"""
         const assert=require("node:assert/strict");
