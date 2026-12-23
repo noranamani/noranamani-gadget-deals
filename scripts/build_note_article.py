@@ -168,12 +168,47 @@ def draw_cover(path: Path, week_label: str) -> None:
     path.write_bytes(png)
 
 
+READER_START = date(2026, 12, 27)
+# Links are closed, canonical paths on this site. No merchant-supplied text,
+# query, product identifier or price determines the destination.
+READER_PATHS = {
+    "usb-c-hub": ("充電できるのに外部画面に映らない？",
+                  "ハブを買い替える前に、PCのどの端子が映像出力に対応するかを確かめましょう。", "guide-hub-display"),
+    "mobile-router": ("車や家族で使う回線、1か月と30日を同じ金額で比べていませんか？",
+                      "端末代と通信費を分け、先に利用日数をそろえてみましょう。", "guide-family-data"),
+    "usb-charger": ("PCとスマホを同時に充電するなら、何W必要？",
+                    "それぞれに必要な出力を入れて、合計とポートごとの配分を確かめてみましょう。", "charger-planner"),
+    "microsd": ("同じ容量のカード、別売品を含めても安い？",
+                "機器が対応する規格と容量を確認し、カードリーダーが必要なら、その費用も足して比べます。", "category-microsd"),
+}
+DEFAULT_PATH = ("予算内に残るのはどの商品？",
+                "カテゴリを選び、まずは予算を指定します。候補がなければ、金額を上げる前にレビュー件数の条件を見直せます。", "product-selector")
+
+
+def reader_path(label, featured, known):
+    if parse_week(label)[1] < READER_START or not featured:
+        return []
+    counts = {}
+    for entry in featured:
+        category = known[str(entry.get("code"))].get("categoryId")
+        if isinstance(category, str) and category:
+            counts[category] = counts.get(category, 0) + 1
+    # Choose one question. For a tie, follow the already reviewed order.
+    topic = max(counts, key=counts.get, default=None)
+    question, detail, path = READER_PATHS.get(topic, DEFAULT_PATH)
+    return [question, detail, "", site_url_for_week(label) + path, ""]
+
+
 def build_article(editorial: dict, products: dict) -> str:
     known = product_index(products)
     validate_editorial(editorial, known)
     min_samples = int(products.get("methodology", {}).get("dealMinSamples") or 5)
 
+    label = str(editorial.get("weekLabel") or "")
+    featured = editorial.get("featured") or []
+    path = reader_path(label, featured, known)
     lines = [f"# {editorial['title']}", "", str(editorial.get("intro") or "").strip(), ""]
+    lines += path
     lines += [
         "## 今週のデータ",
         "",
@@ -184,7 +219,6 @@ def build_article(editorial: dict, products: dict) -> str:
         "",
     ]
 
-    featured = editorial.get("featured") or []
     if featured:
         lines += ["## 今週の注目商品", ""]
         for idx, row in enumerate(featured, 1):
@@ -215,11 +249,14 @@ def build_article(editorial: dict, products: dict) -> str:
         lines += ["## まとめ", "", closing, ""]
 
     # Keep archived Sunday editions reproducible, including their exact text.
-    label = str(editorial.get("weekLabel") or "")
+    closing_link = "比較サイトはこちらです。"
+    if path:
+        closing_link = "全カテゴリの掲載状況と価格の取得日時はこちらで確認できます。"
+    elif parse_week(label)[1] >= date(2026, 12, 20):
+        closing_link = ("比較サイトの「予算で絞り込む」から、予算の上限とレビュー件数を指定できます。"
+                        "購入前に、候補ごとの送料とクーポンの条件も見比べてください。")
     lines += [
-        ("比較サイトの「予算で絞り込む」から、予算の上限とレビュー件数を指定できます。"
-         "購入前に、候補ごとの送料とクーポンの条件も見比べてください。"
-         if parse_week(label)[1] >= date(2026, 12, 20) else "比較サイトはこちらです。"),
+        closing_link,
         "",
         site_url_for_week(label),
         "",
