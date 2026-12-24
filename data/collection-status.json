@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "collectedAt": "2026-12-23T21:10:08.358332Z",
-  "sourceCommit": "c42ff68a4ada8e8a954f0dfb753ccdc6bdf9e79d",
-  "productsSha256": "1d39270dd70cc1fc9d3a2ea8274fad8ce3a1cf0d96bc1850d31ab74860df0c73",
-  "historySha256": "04c92b2463daa721244ac1d06c6d31cd247a9dfcf3b2833c696700dfb74b35b5",
+  "collectedAt": "2026-12-24T21:10:03.986231Z",
+  "sourceCommit": "d2ee97eb33c178c7e7d0366971d34260ffe33fc2",
+  "productsSha256": "b0e2a7c43c2ca2806e16d7f149840c200bb03dd33350b10547cd5872dad4e363",
+  "historySha256": "f8c56c804bb43b99a72ccb24cef3573e26423581963d1e019867fc3ccd562c8e",
   "queriesSha256": "3405fa02412fbc07ca96cb27f10deba378b799d2d87ab3b994fb541a2f6f1567",
   "siteConfigSha256": "7b6456fc1ca5d95042d3415faf6b7511452614ac86b4945832e59401819a0698",
   "affiliateVerified": true,
@@ -17,7 +17,7 @@
   "categories": [
     {
       "id": "usb-charger",
-      "fetchedUnique": 56,
+      "fetchedUnique": 57,
       "displayed": 18
     },
     {
@@ -77,9 +77,9 @@
     }
   ],
   "historyPreservation": {
-    "previousKeys": 843,
-    "previousRecords": 29533,
+    "previousKeys": 846,
+    "previousRecords": 30141,
     "currentKeys": 846,
-    "currentRecords": 30141
+    "currentRecords": 30749
   }
 }
