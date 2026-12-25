@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "collectedAt": "2026-12-24T21:10:03.986231Z",
-  "sourceCommit": "d2ee97eb33c178c7e7d0366971d34260ffe33fc2",
-  "productsSha256": "b0e2a7c43c2ca2806e16d7f149840c200bb03dd33350b10547cd5872dad4e363",
-  "historySha256": "f8c56c804bb43b99a72ccb24cef3573e26423581963d1e019867fc3ccd562c8e",
+  "collectedAt": "2026-12-25T21:10:03.766343Z",
+  "sourceCommit": "7886c7607466089c9a7169ae7d8081e8210a3071",
+  "productsSha256": "abb2c56bfd65eedec81f36a069c54f0c7483cf6db2c219a7568d6dc571600b54",
+  "historySha256": "392f8a34db1ea0c970e6740ea6d1ac2db0a71027da613ba29b9f75869f4634e5",
   "queriesSha256": "3405fa02412fbc07ca96cb27f10deba378b799d2d87ab3b994fb541a2f6f1567",
   "siteConfigSha256": "7b6456fc1ca5d95042d3415faf6b7511452614ac86b4945832e59401819a0698",
   "affiliateVerified": true,
@@ -17,7 +17,7 @@
   "categories": [
     {
       "id": "usb-charger",
-      "fetchedUnique": 57,
+      "fetchedUnique": 56,
       "displayed": 18
     },
     {
@@ -57,7 +57,7 @@
     },
     {
       "id": "power-bank",
-      "fetchedUnique": 47,
+      "fetchedUnique": 46,
       "displayed": 18
     },
     {
@@ -67,19 +67,19 @@
     },
     {
       "id": "usb-c-hub",
-      "fetchedUnique": 55,
+      "fetchedUnique": 56,
       "displayed": 18
     },
     {
       "id": "portable-ssd",
-      "fetchedUnique": 56,
+      "fetchedUnique": 55,
       "displayed": 18
     }
   ],
   "historyPreservation": {
     "previousKeys": 846,
-    "previousRecords": 30141,
-    "currentKeys": 846,
-    "currentRecords": 30749
+    "previousRecords": 30749,
+    "currentKeys": 849,
+    "currentRecords": 31356
   }
 }
