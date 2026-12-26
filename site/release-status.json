@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "mode": "production",
-  "sourceCommit": "c1272d4b551f2bb4395351a3c64531f888e3a4bd",
-  "collectedAt": "2026-12-25T21:10:03.766343Z",
-  "productsSha256": "abb2c56bfd65eedec81f36a069c54f0c7483cf6db2c219a7568d6dc571600b54"
+  "sourceCommit": "dadb4209040be58982ab43a4e89673a81c267f86",
+  "collectedAt": "2026-12-26T21:10:03.724082Z",
+  "productsSha256": "f3e65a028caeb98c387161859ab80c0a850e4b278b520ed9b9fbee0acb616031"
 }
