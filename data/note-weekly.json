@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-19T21:40:01.648731+00:00",
-  "sourceProductsSha256": "641fa279e0afc01bf903bfc5aec66d07cdb3a359a10a0e252549140710b7872f",
-  "weekLabel": "2026/12/14〜2026/12/20",
+  "generatedAt": "2026-12-26T21:40:01.640551+00:00",
+  "sourceProductsSha256": "f3e65a028caeb98c387161859ab80c0a850e4b278b520ed9b9fbee0acb616031",
+  "weekLabel": "2026/12/21〜2026/12/27",
   "title": "ガジェット価格ウォッチ：掲載価格と価格履歴を確認",
   "intro": "掲載商品の価格と保存済みの価格履歴を整理しました。販売条件は各販売ページで確認してください。",
   "featured": [
@@ -10,19 +10,19 @@
       "comment": "保存済みの価格履歴に対する値下がり候補です。"
     },
     {
-      "code": "anker:10002091",
+      "code": "tamadenco:10001114",
       "comment": "保存済みの価格履歴に対する値下がり候補です。"
     },
     {
-      "code": "motteru:10000169",
+      "code": "smarkey:10000485",
       "comment": "保存済みの価格履歴に対する値下がり候補です。"
     },
     {
-      "code": "thinkrich:10040559",
+      "code": "cyber3:10000003",
       "comment": "保存済みの価格履歴に対する値下がり候補です。"
     },
     {
-      "code": "silicon-power-direct:10000103",
+      "code": "jandkshop:10000248",
       "comment": "保存済みの価格履歴に対する値下がり候補です。"
     }
   ],
