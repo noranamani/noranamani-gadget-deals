@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "collectedAt": "2026-12-25T21:10:03.766343Z",
-  "sourceCommit": "7886c7607466089c9a7169ae7d8081e8210a3071",
-  "productsSha256": "abb2c56bfd65eedec81f36a069c54f0c7483cf6db2c219a7568d6dc571600b54",
-  "historySha256": "392f8a34db1ea0c970e6740ea6d1ac2db0a71027da613ba29b9f75869f4634e5",
+  "collectedAt": "2026-12-26T21:10:03.724082Z",
+  "sourceCommit": "c1272d4b551f2bb4395351a3c64531f888e3a4bd",
+  "productsSha256": "f3e65a028caeb98c387161859ab80c0a850e4b278b520ed9b9fbee0acb616031",
+  "historySha256": "52ad12d1fdd772717c973cb174a7b424652f38966e6009d27e570d944e09c379",
   "queriesSha256": "3405fa02412fbc07ca96cb27f10deba378b799d2d87ab3b994fb541a2f6f1567",
   "siteConfigSha256": "7b6456fc1ca5d95042d3415faf6b7511452614ac86b4945832e59401819a0698",
   "affiliateVerified": true,
@@ -57,7 +57,7 @@
     },
     {
       "id": "power-bank",
-      "fetchedUnique": 46,
+      "fetchedUnique": 48,
       "displayed": 18
     },
     {
@@ -72,14 +72,14 @@
     },
     {
       "id": "portable-ssd",
-      "fetchedUnique": 55,
+      "fetchedUnique": 54,
       "displayed": 18
     }
   ],
   "historyPreservation": {
-    "previousKeys": 846,
-    "previousRecords": 30749,
-    "currentKeys": 849,
-    "currentRecords": 31356
+    "previousKeys": 849,
+    "previousRecords": 31356,
+    "currentKeys": 856,
+    "currentRecords": 31964
   }
 }
