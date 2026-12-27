@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "collectedAt": "2026-12-26T21:10:03.724082Z",
-  "sourceCommit": "c1272d4b551f2bb4395351a3c64531f888e3a4bd",
-  "productsSha256": "f3e65a028caeb98c387161859ab80c0a850e4b278b520ed9b9fbee0acb616031",
-  "historySha256": "52ad12d1fdd772717c973cb174a7b424652f38966e6009d27e570d944e09c379",
+  "collectedAt": "2026-12-27T23:58:45.431274Z",
+  "sourceCommit": "dadb4209040be58982ab43a4e89673a81c267f86",
+  "productsSha256": "1a4fe9af98edb8c52e8b2c96e8157d43b01da0f5d62f4e7a359838df1e3131af",
+  "historySha256": "7214c8f681c28f0d2a6ce43ba03da7a2c1786239cfc0e6dfe424d5f5e4a712b5",
   "queriesSha256": "3405fa02412fbc07ca96cb27f10deba378b799d2d87ab3b994fb541a2f6f1567",
   "siteConfigSha256": "7b6456fc1ca5d95042d3415faf6b7511452614ac86b4945832e59401819a0698",
   "affiliateVerified": true,
@@ -77,9 +77,9 @@
     }
   ],
   "historyPreservation": {
-    "previousKeys": 849,
-    "previousRecords": 31356,
+    "previousKeys": 856,
+    "previousRecords": 31964,
     "currentKeys": 856,
-    "currentRecords": 31964
+    "currentRecords": 32572
   }
 }
