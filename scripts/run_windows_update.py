@@ -5,7 +5,7 @@ import argparse
 import json
 import os
 import uuid
-from datetime import datetime, time, timezone
+from datetime import datetime, time, timezone, timedelta
 from pathlib import Path
 
 from collection_pipeline import collect_generation, recheck_december_consent, validate_queries
@@ -62,12 +62,53 @@ def require_push_window(now: datetime, started: datetime, expiry: str) -> None:
         raise PipelineError('AFFILIATE_PROOF_EXPIRED')
 
 
-def run_update(cfg: dict, apply: bool, clock=lambda: datetime.now(timezone.utc)) -> dict:
+class MissedCollection:
+    """A separate same-morning permit. The regular job keeps its original limits."""
+    def __init__(self, now, state, base, source):
+        self.base = base
+        self.start = now
+        local = now.astimezone(JST)
+        row = state.row('collection')
+        # History dates are UTC. Starting after 09:00 JST would consume the
+        # next morning's price-history date. Do not backfill that slot.
+        if not time(6, 25) < local.time() <= time(8, 59, 30):
+            raise PipelineError('MISSED_COLLECTION_WINDOW')
+        if (state.value['date'] != local.date().isoformat() or state.value['generation']
+                or row['attempts'] != 0 or row['writeIntent'] or row['startedAt']
+                or row['status'] not in ('pending', 'failed')
+                or row['lastFailureCode'] not in (None, 'MISSED_COLLECTION_WINDOW')
+                or any(state.row(k)['status'] != 'pending'
+                       for k in ('daily_editorial', 'site_build', 'publication'))
+                or (state.root/'dispatch'/(state.value['date']+'.json')).exists()):
+            raise PipelineError('STAGE_RESULT_UNCONFIRMED')
+        status = load_json(source/'data/collection-status.json')
+        product = load_json(source/'data/products.json')
+        history = load_json(source/'data/history.json')
+        today = now.astimezone(timezone.utc).date().isoformat()
+        if (timestamp(status['collectedAt']).astimezone(JST).date() >= local.date()
+                or product['updatedAt'] != status['collectedAt']
+                or any(point['date'] >= today for series in history.values() for point in series)):
+            raise PipelineError('COLLECTION_GENERATION_MISMATCH')
+        self.end = min(local + timedelta(minutes=5), local.replace(hour=9, minute=3, second=0, microsecond=0))
+
+    def check(self, now, *, starting=False, pushing=False):
+        if now < self.start or now > self.end:
+            raise PipelineError('COLLECTION_DEADLINE_EXCEEDED')
+        if starting and now.astimezone(JST).time() > time(8, 59, 30):
+            raise PipelineError('MISSED_COLLECTION_WINDOW')
+        if pushing and now + timedelta(seconds=90) > self.end:
+            raise PipelineError('INSUFFICIENT_PUSH_TIME')
+
+
+def run_update(cfg: dict, apply: bool, clock=lambda: datetime.now(timezone.utc), *, missed=None) -> dict:
     if apply and not cfg['enabled']:
         raise PipelineError('PRODUCTION_DISABLED')
     started = clock()
     if apply:
-        require_start_window(started)
+        if missed is None:
+            require_start_window(started)
+        else:
+            missed.check(started, starting=True)
     with recoverable_lock(cfg['runtime_dir']):
         credentials = read_windows_credentials()
         verification = affiliate_proof(cfg['affiliate_proof'], credentials, started)
@@ -84,6 +125,8 @@ def run_update(cfg: dict, apply: bool, clock=lambda: datetime.now(timezone.utc))
                 or repo.run('remote', 'get-url', 'origin').decode().strip() != REPOSITORY_URL):
             raise PipelineError('RUNTIME_REPOSITORY_INVALID')
         base = repo.fetch_main()
+        if missed is not None and (not apply or base != missed.base):
+            raise PipelineError('PUBLICATION_SOURCE_CHANGED')
         run = cfg['runtime_dir'] / 'runs' / uuid.uuid4().hex
         source = run / 'input'
         repo.archive(base, source)
@@ -93,7 +136,10 @@ def run_update(cfg: dict, apply: bool, clock=lambda: datetime.now(timezone.utc))
         if apply:
             original_call = client.__call__
             def requester(params):
-                require_finish_window(clock(), started)
+                if missed is None:
+                    require_finish_window(clock(), started)
+                else:
+                    missed.check(clock())
                 return original_call(params)
         else:
             requester = client
@@ -102,7 +148,10 @@ def run_update(cfg: dict, apply: bool, clock=lambda: datetime.now(timezone.utc))
                                     if isinstance(client.output_policy, OutputPolicy) else None))
         result['pushed'] = False
         if apply:
-            require_finish_window(clock(), started)
+            if missed is None:
+                require_finish_window(clock(), started)
+            else:
+                missed.check(clock())
             if timestamp(verification['expiresAt']) <= clock():
                 raise PipelineError('AFFILIATE_PROOF_EXPIRED')
             generation = Path(result['generation'])
@@ -110,7 +159,12 @@ def run_update(cfg: dict, apply: bool, clock=lambda: datetime.now(timezone.utc))
             commit = repo.prepare_commit(base, files, 'collection')
             def before_push():
                 recheck_december_consent(cfg['affiliate_proof'], result['status'], clock())
-                require_push_window(clock(), started, verification['expiresAt'])
+                if missed is None:
+                    require_push_window(clock(), started, verification['expiresAt'])
+                else:
+                    missed.check(clock(), pushing=True)
+                    if timestamp(verification['expiresAt']) <= clock() + timedelta(seconds=90):
+                        raise PipelineError('AFFILIATE_PROOF_EXPIRED')
             repo.push_if_unchanged(base, commit, before_push=before_push)
             result.update(pushed=True, commit=commit)
         return result
