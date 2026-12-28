@@ -9,8 +9,8 @@ from datetime import datetime, time, timezone, timedelta
 from pathlib import Path
 
 from collection_pipeline import collect_generation, recheck_december_consent, validate_queries
-from git_pipeline import GitRepository
-from pipeline_common import (COLLECTION_FILES, JST, PipelineError, load_json,
+from git_pipeline import GitRepository, valid_sha
+from pipeline_common import (COLLECTION_FILES, JST, PipelineError, load_json, digest, parse_json,
                              read_bytes, timestamp)
 from rakuten_client import RakutenClient, validate_proxy
 from windows_credentials import affiliate_proof, read_windows_credentials
@@ -87,9 +87,31 @@ class MissedCollection:
         today = now.astimezone(timezone.utc).date().isoformat()
         if (timestamp(status['collectedAt']).astimezone(JST).date() >= local.date()
                 or product['updatedAt'] != status['collectedAt']
+                or status.get('productsSha256') != digest(source/'data/products.json')
+                or status.get('historySha256') != digest(source/'data/history.json')
                 or any(point['date'] >= today for series in history.values() for point in series)):
             raise PipelineError('COLLECTION_GENERATION_MISMATCH')
         self.end = min(local + timedelta(minutes=5), local.replace(hour=9, minute=3, second=0, microsecond=0))
+
+    def verify_unreleased(self, repo, runtime):
+        # Recheck under the collection lock, including a detached/partially
+        # saved collection whose daily ledger might have been restored.
+        runs = runtime / 'runs'
+        day = self.start.astimezone(JST).date()
+        if runs.exists() and any(datetime.fromtimestamp(p.stat().st_mtime, JST).date() >= day
+                                 for p in runs.iterdir() if p.is_dir()):
+            raise PipelineError('STAGE_RESULT_UNCONFIRMED')
+        branch = 'refs/heads/cloudflare-release'
+        repo.run('fetch', '--no-tags', 'origin', branch)
+        tip = repo.run('rev-parse', 'FETCH_HEAD').decode('ascii').strip()
+        if not valid_sha(tip):
+            raise PipelineError('CF_SOURCE_MISMATCH')
+        release = parse_json(repo.run('show', tip + ':site/release-status.json'))
+        if (not isinstance(release, dict) or
+                timestamp(release.get('collectedAt')).astimezone(JST).date() >= day
+                or repo.run('ls-remote', 'origin', branch).decode('ascii').split() != [tip, branch]
+                or repo.remote_tip() != self.base):
+            raise PipelineError('PUBLICATION_SOURCE_CHANGED')
 
     def check(self, now, *, starting=False, pushing=False):
         if now < self.start or now > self.end:
@@ -127,6 +149,9 @@ def run_update(cfg: dict, apply: bool, clock=lambda: datetime.now(timezone.utc),
         base = repo.fetch_main()
         if missed is not None and (not apply or base != missed.base):
             raise PipelineError('PUBLICATION_SOURCE_CHANGED')
+        if missed is not None:
+            missed.verify_unreleased(repo, cfg['runtime_dir'])
+            missed.check(clock(), starting=True)
         run = cfg['runtime_dir'] / 'runs' / uuid.uuid4().hex
         source = run / 'input'
         repo.archive(base, source)
@@ -139,7 +164,7 @@ def run_update(cfg: dict, apply: bool, clock=lambda: datetime.now(timezone.utc),
                 if missed is None:
                     require_finish_window(clock(), started)
                 else:
-                    missed.check(clock())
+                    missed.check(clock(), starting=not client.events)
                 return original_call(params)
         else:
             requester = client

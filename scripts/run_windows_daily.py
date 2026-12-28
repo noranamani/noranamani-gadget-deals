@@ -384,6 +384,14 @@ def main():
         if args.status:
             print(json.dumps(inspect_recovery(cfg['runtime_dir']/'daily', datetime.now(timezone.utc))))
             return 0
+        if args.catch_up:
+            current = datetime.now(timezone.utc)
+            local = current.astimezone(JST).time()
+            # A logon outside the approved hours must not write a bogus daily
+            # failure or interfere with another consumer checking the last result.
+            if not time(6, 10) <= local <= time(9, 10):
+                print('RECOVERY_NOT_DUE')
+                return 0
         log = RunLog(cfg['runtime_dir']/'daily', lambda: datetime.now(timezone.utc))
         if args.resume:
             diagnostic = inspect_recovery(cfg['runtime_dir']/'daily', datetime.now(timezone.utc))

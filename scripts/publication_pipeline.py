@@ -125,7 +125,8 @@ def validate_purpose(root: Path, now: datetime, purpose: str) -> dict:
 def run_script(root: Path, name: str, *args):
     try:
         result = subprocess.run([sys.executable, '-X', 'utf8', str(root / 'scripts' / name), *args],
-            cwd=root, capture_output=True, env={**os.environ, 'PYTHONDONTWRITEBYTECODE': '1', 'PYTHONUTF8': '1'}, timeout=90)
+            cwd=root, capture_output=True, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
+            env={**os.environ, 'PYTHONDONTWRITEBYTECODE': '1', 'PYTHONUTF8': '1'}, timeout=90)
     except (OSError, subprocess.TimeoutExpired):
         raise PipelineError('BUILD_UNAVAILABLE_OR_TIMEOUT') from None
     if result.returncode:
