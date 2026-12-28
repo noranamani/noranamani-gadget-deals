@@ -38,7 +38,8 @@ class GitRepository:
                 settings.pop(name, None)
         try:
             result = subprocess.run(command, cwd=self.root, input=input, capture_output=True,
-                                    env=settings, timeout=90)
+                                    env=settings, timeout=90,
+                                    creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         except (OSError, subprocess.TimeoutExpired):
             raise PipelineError('GIT_UNAVAILABLE_OR_TIMEOUT') from None
         if result.returncode:

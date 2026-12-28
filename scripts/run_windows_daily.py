@@ -16,7 +16,7 @@ import cloudflare_receipt
 from output_policy import OutputPolicy
 from pipeline_common import JST, PipelineError, digest, load_json, read_bytes, timestamp, write_json
 from publication_pipeline import validate_collection, validate_daily, validate_publication, prepare_publication, verify_bundle, week_label
-from run_windows_update import load_config, run_update, require_start_window, REPOSITORY_URL
+from run_windows_update import MissedCollection, load_config, run_update, require_start_window, REPOSITORY_URL
 from collection_pipeline import recheck_december_consent
 from windows_credentials import read_windows_credentials
 from windows_editorial import daily, weekly, require_windows_owner
@@ -93,7 +93,7 @@ def isolated_note_error(error):
     return code if code != 'PIPELINE_ERROR' else 'NOTE_VALIDATION_FAILED'
 
 
-def orchestrate(cfg, clock=lambda: datetime.now(timezone.utc), pause=timing.sleep, log=None, *, recovering=False):
+def orchestrate(cfg, clock=lambda: datetime.now(timezone.utc), pause=timing.sleep, log=None, *, recovering=False, catch_up=False):
     if not cfg['enabled']:
         raise PipelineError('PRODUCTION_DISABLED')
     (require_recovery_window if recovering else require_start_window)(clock())
@@ -210,14 +210,20 @@ def orchestrate(cfg, clock=lambda: datetime.now(timezone.utc), pause=timing.slee
                 validate_collection(existing, clock())
                 reused = True
             if not reused:
+                permit = None
                 try:
                     require_start_window(clock())
                 except PipelineError:
-                    raise PipelineError('MISSED_COLLECTION_WINDOW') from None
+                    if not (recovering and catch_up and cloudflare_receipt.official(existing)):
+                        raise PipelineError('MISSED_COLLECTION_WINDOW') from None
+                    permit = MissedCollection(clock(), state, base, existing)
                 # An interrupted/failed API attempt is never repeated automatically.
                 state.begin('collection', hashes(existing), limit=1)
                 state.checkpoint('collection', write_intent=True)
-                run_update(cfg, True, clock=clock)
+                if permit is None:
+                    run_update(cfg, True, clock=clock)
+                else:
+                    run_update(cfg, True, clock=clock, missed=permit)
             _, collected = snapshot('collected')
             product_hash = digest(collected/'data/products.json')
             state.bind(product_hash)
@@ -365,7 +371,10 @@ def main():
     parser.add_argument('--apply', action='store_true')
     parser.add_argument('--resume', action='store_true', help='Reconcile incomplete stages; no late API collection')
     parser.add_argument('--status', action='store_true', help='Read local stage state only; no credentials or network')
+    parser.add_argument('--catch-up', action='store_true', help='One missed morning collection, only with --resume --apply')
     args = parser.parse_args()
+    if args.catch_up and (not args.resume or not args.apply or args.status):
+        parser.error('catch-up requires --resume --apply')
     if not args.apply and not args.status:
         print('PLAN_ONLY: 06:10 collection, 06:30 daily, Sunday 06:40 weekly, 06:50 validated dispatch; no writes or network')
         return 0
@@ -375,6 +384,14 @@ def main():
         if args.status:
             print(json.dumps(inspect_recovery(cfg['runtime_dir']/'daily', datetime.now(timezone.utc))))
             return 0
+        if args.catch_up:
+            current = datetime.now(timezone.utc)
+            local = current.astimezone(JST).time()
+            # A logon outside the approved hours must not write a bogus daily
+            # failure or interfere with another consumer checking the last result.
+            if not time(6, 10) <= local <= time(9, 10):
+                print('RECOVERY_NOT_DUE')
+                return 0
         log = RunLog(cfg['runtime_dir']/'daily', lambda: datetime.now(timezone.utc))
         if args.resume:
             diagnostic = inspect_recovery(cfg['runtime_dir']/'daily', datetime.now(timezone.utc))
@@ -382,7 +399,10 @@ def main():
             if diagnostic['allCompleted']:
                 log.skip('RECOVERY_ALREADY_COMPLETED')
                 return 0  # Explicit skip, not a new publication-success claim.
-        result = orchestrate(cfg, log=log, recovering=True) if args.resume else orchestrate(cfg, log=log)
+        if args.catch_up:
+            result = orchestrate(cfg, log=log, recovering=True, catch_up=True)
+        else:
+            result = orchestrate(cfg, log=log, recovering=True) if args.resume else orchestrate(cfg, log=log)
         publication = publication_result(result['status'], result['publicationRunId'])
         if result.get('publicationVerified') is not True:
             raise PipelineError('PUBLICATION_RESULT_UNCONFIRMED')
