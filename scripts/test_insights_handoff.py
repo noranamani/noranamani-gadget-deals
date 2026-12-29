@@ -186,11 +186,23 @@ class Handoff(unittest.TestCase):
                 self.fail("legacy lock")
             self.assertTrue((root / ".busy").is_dir())
 
+    def test_noncanonical_input_alias_can_never_become_a_source(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve(strict=True)
+            (root / "alias").mkdir()
+            marker = root / imp.PENDING
+            marker.write_bytes(b"{}")
+            with self.assertRaisesRegex(imp.Stop, "source-path"):
+                imp.local_bytes(root / "alias" / ".." / imp.PENDING, 4096)
+            self.assertEqual(imp.local_bytes(marker, 4096), b"{}")
+
     def test_backup_idempotence_and_recovery(self):
         original = blank()
         proposed, _ = imp.prepare(original, fixture(), NOW, TITLES)
         with TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            # Production workspace() returns a canonical root. Windows CI
+            # may provide TEMP through a short-name alias.
+            root = Path(tmp).resolve(strict=True)
             (root / "inputs").mkdir()
             for key, value in original.items():
                 (root / "inputs" / (key + ".csv")).write_bytes(value)
