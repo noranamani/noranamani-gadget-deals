@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "collectedAt": "2026-12-28T21:10:04.560167Z",
-  "sourceCommit": "db845a37a125c4886ab11d20e3e7ca99547c55da",
-  "productsSha256": "f07ed8238b22cb04d871709a251f8c83e1a063a129f40c59379e75a876779b36",
-  "historySha256": "4eb6116198e00b201025c0fd2a186ff1f942492d1233cba1f8ec3b0d2bbba296",
+  "collectedAt": "2026-12-29T21:10:04.203125Z",
+  "sourceCommit": "d495c067a34c7b891a92efd4a41e775c37b24928",
+  "productsSha256": "131f9087dc465bdd8021fb12f70450cd3701c3eb36feae201b823c93fd4b4dfb",
+  "historySha256": "1edf0f5250b6e6413f001240930d24be033b54591f61b0219f5809775680c039",
   "queriesSha256": "3405fa02412fbc07ca96cb27f10deba378b799d2d87ab3b994fb541a2f6f1567",
   "siteConfigSha256": "7b6456fc1ca5d95042d3415faf6b7511452614ac86b4945832e59401819a0698",
   "affiliateVerified": true,
@@ -42,7 +42,7 @@
     },
     {
       "id": "carplay-android-auto",
-      "fetchedUnique": 52,
+      "fetchedUnique": 51,
       "displayed": 18
     },
     {
@@ -62,7 +62,7 @@
     },
     {
       "id": "usb-c-cable",
-      "fetchedUnique": 46,
+      "fetchedUnique": 45,
       "displayed": 18
     },
     {
@@ -77,9 +77,9 @@
     }
   ],
   "historyPreservation": {
-    "previousKeys": 856,
-    "previousRecords": 32572,
-    "currentKeys": 859,
-    "currentRecords": 33181
+    "previousKeys": 859,
+    "previousRecords": 33181,
+    "currentKeys": 860,
+    "currentRecords": 33788
   }
 }
