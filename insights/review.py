@@ -51,12 +51,17 @@ def prose(text):
 
 
 def valid_sources(topic, today):
+    return _documented(topic, today) and all(SOURCES[k].valid(today) for k in topic.refs)
+
+
+def _documented(topic, today):
+    # Identity and origin of past evidence are checked even for an archive audit.
     if not topic.refs or len(set(topic.refs)) != len(topic.refs):
         return False
     seen = set()
     for key in topic.refs:
         ref = SOURCES.get(key)
-        if not ref or not ref.valid(today) or ref.role not in {"仕様", "公式FAQ", "公式条件", "OSサポート"}:
+        if not ref or ref.reviewed > today or ref.until <= ref.reviewed or ref.role not in {"仕様", "公式FAQ", "公式条件", "OSサポート"}:
             return False
         url = urlsplit(ref.url)
         if (url.scheme != "https" or url.netloc not in {"www.elecom.co.jp", "support.microsoft.com",
@@ -68,8 +73,14 @@ def valid_sources(topic, today):
 
 
 def validate(key, card, titles, today):
+    if not valid_sources(TOPICS[key], today):
+        raise ValueError("evidence-required")
+    _check_record(key, card, titles, today)
+
+
+def _check_record(key, card, titles, today):
     topic = TOPICS[key]
-    if topic.stop or key not in SCOPES or not valid_sources(topic, today):
+    if topic.stop or key not in SCOPES or not _documented(topic, today):
         raise ValueError("evidence-required")
     if not isinstance(card, dict) or set(card) != FIELDS:
         raise ValueError("fields")

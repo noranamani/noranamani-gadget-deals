@@ -95,6 +95,15 @@ class ClockTests(unittest.TestCase):
         row["status"] = "review"
         self.assertEqual(rc.summarize("daily", True, row, 2, TUESDAY)["feedsMissing"], 1)
 
+    def test_partial_and_held_are_independent(self):
+        result = status(releasedMatches=2, archiveMatches=1, invalidArchives=0, referencesDue=1, proof="review")
+        result.update(editorial="held", technical="complete")
+        row = rc.summarize("weekly", True, result, 0, TUESDAY)
+        self.assertEqual((row["editorial"], row["selection"], row["archiveMatches"]),
+                         ("held", "held_for_review", 1))
+        with self.assertRaisesRegex(ValueError, "inconsistent-summary"):
+            rc.summarize("weekly", True, {**result, "technical": "invalid"}, 0, TUESDAY)
+
     def test_no_candidate_vs_missing_vs_drafted(self):
         for options, expected in [
             ({}, "no_eligible_topic"), ({"topics": "kept"}, "kept"), ({"made": 1}, "draft_pair"),
@@ -210,6 +219,6 @@ class ClockTests(unittest.TestCase):
     def test_operator_simulation(self):
         check = subprocess.run(["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive",
                                 "-File", str(HOME / "Test-Operator.ps1")],
-                               capture_output=True, timeout=45)
+                               capture_output=True, timeout=45, creationflags=subprocess.CREATE_NO_WINDOW)
         self.assertEqual(check.returncode, 0, check.stderr.decode(errors="replace")[:320])
         self.assertIn(b"SIMULATION_OK", check.stdout)

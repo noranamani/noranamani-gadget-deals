@@ -9,7 +9,7 @@ from pathlib import Path
 import sys
 
 HOME = Path(__file__).resolve().parent
-WORKER = "4b718256ff9da264a253afd77b28e34e5f410dce01b6f7e339cd3715779c427e"
+WORKER = "323ffa9b653d9d991b17d4bb0d03ab2aa7a9368d86365af538a2222fe19902f0"
 
 
 def need(ok, message):
@@ -39,7 +39,8 @@ def main(args):
     root = workspace.workspace(clock.REVIEW)
     titles = audit(clock.SITE)["titles"]
     if args.receive:
-        print(json.dumps(handoff.receive(root, HOME, clock.DRIVE, now, titles, apply=args.apply),
+        print(json.dumps(handoff.receive(root, HOME, clock.DRIVE, now, titles, apply=args.apply,
+                                         protection=clock.protect_packet),
                          sort_keys=True))
         return
     if args.stdin:

@@ -85,7 +85,12 @@ class Rounds(f.StaticFixture):
         self.assertIn(key, workspace.verify(self.private, titles, f.TODAY)[1])
         self.assertIn(key, audit({"another": card["title"]})[1])
         self.assertIn(key, audit({slug: "incorrect"})[1])
-        self.assertIn(key, audit(day=f.TODAY + timedelta(days=30))[1])
+        late = f.TODAY + timedelta(days=30)
+        self.assertIn(key, audit(day=late)[1])
+        self.assertEqual(routine.check_saved(self.private, saved, self.root, titles, late, archive=True),
+                         ([key], []))
+        with self.assertRaisesRegex(ValueError, "evidence-required"):
+            workspace.verified_copy(saved[key], key, card, f.TITLES, late)
         for bad in (expected.replace(card["lead"], "other"), expected + expected,
                     expected.replace("</main>", "<p>extra</p></main>"), expected.replace('data-guide=', 'data-x=')):
             path.write_bytes(bad.encode())
@@ -93,6 +98,16 @@ class Rounds(f.StaticFixture):
         path.write_bytes(expected.encode())
         (saved[key] / "note.md").write_bytes(b"changed")
         self.assertIn(key, audit()[1])
+        self.assertIn(key, routine.check_saved(self.private, saved, self.root, titles, late, archive=True)[1])
+
+    def test_editorial_expiry_not_a_technical_failure(self):
+        state = dict(weekly="done", pages="done", proof="review", invalidArchives=0, search="no-rows",
+                     referencesDue=1, trendDays=6, officialFeeds=4, topics="kept", articles="baseline")
+        self.assertEqual(routine.classify(state), ("complete", "held"))
+        for defect, expected in [({"officialFeeds": 2}, "partial"), ({"weekly": "missing"}, "partial"),
+                                 ({"weekly": "no-rows"}, "partial"), ({"invalidArchives": 1}, "invalid"),
+                                 ({"topics": "review"}, "invalid"), ({"pages": "invalid"}, "invalid")]:
+            self.assertEqual(routine.classify({**state, **defect}), (expected, "held"))
 
     def test_android_needs_relevant_demand_and_reviewed_card_even_with_official_faq(self):
         key, now = "android-usb", f.NOW + timedelta(days=4)
