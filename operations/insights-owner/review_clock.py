@@ -12,13 +12,13 @@ import sys
 JST = timezone(timedelta(hours=9))
 HOME = Path(__file__).resolve().parent
 LAUNCH = HOME.parent / "f2311a0"  # Preserve the registered tasks and their working directory.
-KIT = HOME.parent / "weekly-bridge-v3"
+KIT = HOME.parent / "weekly-bridge-v4"
 INBOX = HOME.parent.parent / "media-review"
 DRIVE = Path("D:/GoogleDrive")
 SITE = KIT / "reference-8b2cdf2"
 REVIEW = HOME.parent.parent / "gadget-review"
 LOGS = HOME / "logs"
-PIN = "d5a27089088936f106faa16befcd57fa9ba1d050a6308f6ac92bc84c1aeab45b"
+PIN = "b1b72d32a336f29d865686b1c3d71f1ee8d14fc935454718d91fd84f3255c3d8"
 PHASES = ("daily", "weekly")
 FEEDS = ("trends", "network", "news_release", "product", "support")
 SUCCESS = ("ok", "unchanged")
@@ -94,6 +94,11 @@ def summarize(phase, run, status, code, now):
     data = status["stages"]
     out = {"phase": phase, "period": expected, "mode": status["mode"], "exit": code,
            "status": status["status"], "published": 0}
+    technical = status.get("technical", "complete" if code == 0 else "partial")
+    editorial = status.get("editorial", "clear")
+    need(technical in ("complete", "partial", "invalid") and editorial in ("clear", "held")
+         and (technical == "complete") == (code == 0), "inconsistent-summary")
+    out.update(technical=technical, editorial=editorial)
     if phase == "daily":
         if run:
             count = sum(data.get(k) in SUCCESS for k in FEEDS)
@@ -122,7 +127,8 @@ def summarize(phase, run, status, code, now):
             action = "no_eligible_topic"
         out.update(selection=action, made=made)
         for key in ("site", "topics", "weekly", "weeklyReason", "pages", "pagesReason", "search",
-                    "proof", "articles", "releasedMatches", "trendDays", "officialFeeds", "referencesDue"):
+                    "proof", "articles", "releasedMatches", "archiveMatches", "invalidArchives",
+                    "trendDays", "officialFeeds", "referencesDue"):
             if key in data:
                 value = data[key]
                 need(type(value) is int or value in ("missing", "ready", "invalid", "blocked",
@@ -191,6 +197,71 @@ def prioritize(report, titles, blocked):
             "noticesForReviewOnly": news, "devices": devices, "actions": actions}
 
 
+# A mirrored replacement may inherit broad local ACLs. Never change Drive
+# sharing, another file, explicit permissions or the approved owner.
+MIRROR_CHECK = r"""
+$ErrorActionPreference='Stop'
+$ProgressPreference='SilentlyContinue'
+$path='D:\GoogleDrive\gadget-report-private-v1.json'
+$sid=[Security.Principal.SecurityIdentifier]
+$id=[Security.Principal.WindowsIdentity]::GetCurrent()
+$allowed=@($id.User.Value,'S-1-5-18','S-1-5-32-544')
+$item=Get-Item -LiteralPath $path -Force
+$invalid=[IO.FileAttributes]::ReparsePoint -bor [IO.FileAttributes]::Offline
+if($item.PSIsContainer -or ($item.Attributes -band $invalid) -or
+   ($item.Directory.Attributes -band $invalid) -or !$item.Length -or $item.Length -gt 262144){throw 'file'}
+$hold=[IO.File]::Open($path,'Open','Read','Read')
+try {
+ $acl=[IO.File]::GetAccessControl($path)
+ if($acl.GetOwner($sid) -ne $id.User){throw 'owner'}
+ $rules=@($acl.GetAccessRules($true,$true,$sid))
+ if(!$rules.Count -or @($rules|Where-Object {$_.AccessControlType -ne 'Allow'}).Count){throw 'acl'}
+ if(!$acl.AreAccessRulesProtected){
+   if(!$apply -or @($rules|Where-Object {!$_.IsInherited}).Count){throw 'pending'}
+   $valid=@($rules|Where-Object {($_.IdentityReference -eq $id.User -or
+       ($_.IdentityReference.Value -notin $allowed -and $id.Groups.Contains($_.IdentityReference))) -and
+       ($_.FileSystemRights -band [Security.AccessControl.FileSystemRights]::Modify) -eq [Security.AccessControl.FileSystemRights]::Modify})
+   if(!$valid.Count){throw 'rights'}
+   # Only keep pre-existing allow permissions. Replace group access with
+   # the current file owner's existing Modify rights, never FullControl.
+   $acl.SetAccessRuleProtection($true,$false)
+   foreach($r in $rules){
+     if($r.IdentityReference.Value -in @('S-1-5-18','S-1-5-32-544')){
+       $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($r.IdentityReference,$r.FileSystemRights,'Allow'))
+     }
+   }
+   $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($id.User,'Modify','Allow'))
+   [IO.File]::SetAccessControl($path,$acl)
+ }
+ $acl=[IO.File]::GetAccessControl($path)
+ $rules=@($acl.GetAccessRules($true,$true,$sid))
+ if(!$acl.AreAccessRulesProtected -or $acl.GetOwner($sid) -ne $id.User -or
+   !@($rules|Where-Object {$_.IdentityReference -eq $id.User -and ($_.FileSystemRights -band 1)}).Count -or
+   @($rules|Where-Object {$_.IdentityReference.Value -notin $allowed -or $_.IsInherited -or $_.AccessControlType -ne 'Allow'}).Count){throw 'verify'}
+} finally {$hold.Dispose()}
+'PRIVATE'
+"""
+
+
+def protect_packet(source, apply):
+    need(os.name == "nt" and type(apply) is bool and
+         plain(source) == Path("D:/GoogleDrive/gadget-report-private-v1.json"), "mirror-scope")
+    plain(source.parent)
+    before = source.stat()
+    need(source.is_file() and before.st_nlink == 1 and 0 < before.st_size <= 262144 and
+         not before.st_file_attributes & 0x1400, "mirror-file")
+    program = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    command = ("$apply=$true\n" if apply else "$apply=$false\n") + MIRROR_CHECK
+    result = subprocess.run([str(program), "-NoProfile", "-NoLogo", "-NonInteractive", "-WindowStyle", "Hidden",
+                             "-Command", command], stdin=subprocess.DEVNULL, capture_output=True, timeout=15,
+                            creationflags=subprocess.CREATE_NO_WINDOW)
+    after = plain(source).stat()
+    need(result.returncode == 0 and result.stdout.strip() == b"PRIVATE" and
+         after.st_nlink == 1 and before.st_ino == after.st_ino and
+         before.st_size == after.st_size and before.st_mtime_ns == after.st_mtime_ns, "mirror-changed")
+    return before.st_ino
+
+
 def receive_week(now, apply):
     # Invoke only after the same checks as the editorial round. No network, Office or user packages.
     sys.path.insert(0, str(KIT))
@@ -198,7 +269,7 @@ def receive_week(now, apply):
         from insights import handoff, workspace
         from insights.sitecheck import audit
         return handoff.receive(workspace.workspace(REVIEW), plain(INBOX), DRIVE, now,
-                               audit(SITE)["titles"], apply=apply)
+                               audit(SITE)["titles"], apply=apply, protection=protect_packet)
     except Exception:
         return {"status": "REJECTED"}
     finally:
@@ -329,7 +400,9 @@ def start(phase, run, background, now):
         if receipt is not None:
             row["handoff"] = receipt
             if receipt["status"] in ("REJECTED", "WRONG_WEEK", "WAITING"):
-                row.update(exit=2, status="review")
+                row.update(exit=2, status="review", transfer="held")
+                if row["technical"] == "complete":
+                    row["technical"] = "input_wait" if receipt["status"] != "REJECTED" else "input_invalid"
         if run:
             stamp = plain(REVIEW / "reports" / ("cycle-" + row["period"] + "-" + phase + "-status.json"))
             need(json.loads(stamp.read_bytes()) == json.loads(proc.stdout), "receipt-difference")
@@ -340,6 +413,8 @@ def start(phase, run, background, now):
                 if (summary["feedback"] == "invalid" or "invalid" in summary.values()
                         or (run and summary["weeklyInput"] != "matched")):
                     row.update(exit=2, status="review")
+                    if row["technical"] == "complete":
+                        row["technical"] = ("input_invalid" if "invalid" in summary.values() else "input_wait")
             except Exception as error:
                 # Never repeat an issued fetch or consume another slot for a reporting failure.
                 row["review"] = {"state": "unavailable"}
@@ -347,7 +422,7 @@ def start(phase, run, background, now):
                         "source-or-time", "budget", "busy")
                 if isinstance(error, ValueError) and str(error) in safe:
                     row["review"]["reason"] = str(error)
-                row.update(exit=2, status="review")
+                row.update(exit=2, status="review", technical="report_unavailable")
         step = "receipt"
         output(row, now, background)
         return row["exit"]

@@ -222,6 +222,48 @@ def prepare(inputs, tabs, now, titles):
                       "guides": sum(v["status"] == "observed" for v in articles.values())}
 
 
+PENDING = ".pending-week-v1.json"
+
+
+def reconcile_inputs(root):
+    """Under the kernel lock, verify all files before rolling back a partial replacement."""
+    from . import workspace
+    marker = workspace.checked(root / PENDING)
+    if not marker.exists():
+        return
+    record = json.loads(local_bytes(marker, 4096))
+    need(set(record) == {"backup", "hashes"} and re.fullmatch(r"before-week-[a-zA-Z0-9_-]{6,40}",
+         record["backup"]), "pending-source")
+    folder = workspace.checked(root / record["backup"])
+    need(folder.resolve() == folder and folder.is_dir(), "pending-folder")
+    pairs = record["hashes"]
+    need(type(pairs) is dict and set(pairs) == set(OUTPUT), "pending-scope")
+    changed = []
+    for key in OUTPUT:
+        before, after = pairs[key]
+        current = root / "inputs" / (key + ".csv")
+        digest = sha256(local_bytes(current, LIMIT)).hexdigest()
+        need(digest in (before, after), "external-edit")
+        if before != after:
+            old = local_bytes(folder / (key + ".csv"), LIMIT)
+            need(sha256(old).hexdigest() == before, "invalid-backup")
+            changed.append((current, old, digest, after))
+    if not all(actual == after for _, _, actual, after in changed):
+        # No new round can use a mixture of two weeks. Only undo exact,
+        # previously recorded replacements. The next intake can then re-apply.
+        for path, old, actual, after in changed:
+            if actual == after:
+                from tempfile import NamedTemporaryFile
+                with NamedTemporaryFile("wb", dir=folder, delete=False) as fp:
+                    fp.write(old)
+                    fp.flush()
+                    os.fsync(fp.fileno())
+                need(sha256(local_bytes(path, LIMIT)).hexdigest() == after, "external-edit")
+                os.replace(fp.name, path)
+                need(local_bytes(path, LIMIT) == old, "restore")
+    marker.unlink()
+
+
 def replace_inputs(root, original, proposed):
     # Caller holds the private workspace lock. Keep a separate backup for each change.
     targets = [key for key in OUTPUT if original[key] != proposed[key]]
@@ -235,12 +277,19 @@ def replace_inputs(root, original, proposed):
             (backup / (key + ".new")).write_bytes(proposed[key])
             need((backup / (key + ".csv")).read_bytes() == original[key]
                  and (backup / (key + ".new")).read_bytes() == proposed[key], "stage-io")
+        from . import workspace
+        marker = workspace.checked(root / PENDING)
+        need(not marker.exists(), "pending-transfer")
+        workspace.save(marker, {"backup": backup.name,
+                                "hashes": {k: [sha256(original[k]).hexdigest(), sha256(proposed[k]).hexdigest()]
+                                           for k in OUTPUT}})
         for key in targets:
             path = root / "inputs" / (key + ".csv")
             need(path.read_bytes() == original[key], "concurrent-change")
             os.replace(backup / (key + ".new"), path)
             changed.append(key)
             need(path.read_bytes() == proposed[key], "verification")
+        marker.unlink()
     except Exception:
         try:
             for key in reversed(changed):
@@ -251,9 +300,10 @@ def replace_inputs(root, original, proposed):
                 os.replace(restore, path)
                 need(path.read_bytes() == original[key], "restore")
         except Exception:
-            # A non-empty lock cannot be released by workspace.locked on unresolved rollback.
-            (root / ".busy" / "verify-inputs").touch()
+            # The pending journal remains for the next consistency check.
             raise
+        if changed:
+            reconcile_inputs(root)
         raise
 
 
@@ -287,7 +337,7 @@ def page_positions(tabs, start, end, titles):
 def apply_tables(root, tabs, now, titles, *, apply):
     from . import workspace
     need(isinstance(tabs, dict) and set(tabs) == set(HEAD), "unexpected-sheet")
-    with workspace.locked(root):
+    with workspace.locked(root, recover=apply):
         inputs = {}
         for key in OUTPUT:
             path = workspace.checked(root / "inputs" / (key + ".csv"))
@@ -341,7 +391,7 @@ def local_bytes(path, limit):
     return data
 
 
-def receive(root, inbox, drive, now, titles, *, apply):
+def receive(root, inbox, drive, now, titles, *, apply, protection=None):
     from . import routine
     routine.check_phase(now, "daily", None, 0)
     need(titles and inbox.is_dir() and inbox.resolve() == inbox, "inbox")
@@ -354,7 +404,11 @@ def receive(root, inbox, drive, now, titles, *, apply):
         source = inbox / FILENAME
     if not source.exists():
         return {"status": "WAITING" if marker.exists() else "LOCAL_ONLY"}
+    protected = protection is not None and source == drive / FILENAME
+    inode = protection(source, apply) if protected else None
     tabs = packet(local_bytes(source, MAX_PACKET))
+    if protected:
+        need(source.stat().st_ino == inode, "mirror-replaced")
     try:
         status, counts = apply_tables(root, tabs, now, titles, apply=apply)
     except Stop as error:

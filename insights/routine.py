@@ -112,15 +112,16 @@ def queries(root, start, last, today):
     return current, signals.compare_queries(current, previous)
 
 
-def check_saved(root, saved, site, titles, today):
+def check_saved(root, saved, site, titles, today, *, archive=False):
     """Post-release audit only. Never change the draft validator or admit a second article."""
     blocked, matched = [], []
     cards = workspace.inputs(root)
     for key, directory in saved.items():
         slug = "guide-" + key
         try:
-            copy = workspace.verified_copy(directory, key, cards[key],
-                                          {k: v for k, v in titles.items() if k != slug}, today)
+            compare = (workspace._audit_expired if archive and not valid_sources(TOPICS[key], today)
+                       else workspace.verified_copy)
+            copy = compare(directory, key, cards[key], {k: v for k, v in titles.items() if k != slug}, today)
             if slug not in titles:
                 continue
             title = cards[key]["title"]
@@ -231,7 +232,13 @@ def weekly_round(root, now, site, limit, run):
     try:
         saved = workspace.inventory(root)
         matched, blocked = check_saved(root, saved, site, titles, today)
-        state["releasedMatches"] = len(matched)
+        # A stale source still blocks editorial use. Compare its original files,
+        # review manifest and released HTML separately, without backdating today.
+        archived, invalid = check_saved(root, {k: saved[k] for k in blocked}, site, titles, today,
+                                        archive=True) if blocked else ([], [])
+        state["archiveMatches"] = len(archived)
+        state["invalidArchives"] = len(invalid)
+        state["releasedMatches"] = len(matched) + len(archived)
         state["proof"] = "review" if blocked else "ok"
         state["reviewsDue"] = len(blocked)
         state["referencesDue"] = sum(not valid_sources(TOPICS[key], today)
@@ -269,6 +276,22 @@ def weekly_round(root, now, site, limit, run):
     return state
 
 
+def classify(stage):
+    """Keep a genuine partial result visible even if there is also a review hold."""
+    hold = (stage.get("referencesDue", 0) > 0 or stage.get("proof") == "review"
+            or stage.get("articles") == "review" or stage.get("topics") == "review")
+    if (stage.get("invalidArchives", 0) or stage.get("topics") == "review"
+            or any(v in ("invalid", "blocked") for v in stage.values())):
+        technical = "invalid"
+    elif (any(v in ("missing", "unavailable", "not-run") for v in stage.values())
+          or stage.get("weekly") == "no-rows" or stage.get("trendDays") == 0
+          or stage.get("officialFeeds", len(signals.FEEDS)) < len(signals.FEEDS)):
+        technical = "partial"
+    else:
+        technical = "complete"
+    return technical, "held" if hold else "clear"
+
+
 def cycle(root, now, phase, site=None, limit=0, run=False, reader=signals.fetch):
     check_phase(now, phase, site, limit)
     if phase == "daily":
@@ -277,12 +300,10 @@ def cycle(root, now, phase, site=None, limit=0, run=False, reader=signals.fetch)
     else:
         stage = weekly_round(root, now, site, limit, run)
         period_id = period(now)[0]
-    attention = (any(v in ("missing", "invalid", "review", "blocked", "unavailable", "not-run")
-                     for v in stage.values()) or stage.get("weekly") == "no-rows" or stage.get("referencesDue", 0) > 0
-                 or stage.get("trendDays") == 0
-                 or stage.get("officialFeeds", len(signals.FEEDS)) < len(signals.FEEDS))
+    technical, editorial = classify(stage)
     summary = {"period": period_id, "phase": phase, "mode": "run" if run else "check",
-               "status": "review" if attention else "ok", "stages": stage, "published": 0}
+               "technical": technical, "editorial": editorial,
+               "status": "ok" if technical == "complete" else "review", "stages": stage, "published": 0}
     if run:
         workspace.save(root / "reports" / f"cycle-{period_id}-{phase}-status.json", summary)
     return summary

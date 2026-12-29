@@ -55,7 +55,7 @@ def run(args):
     now = datetime.now(JST)
     if args.command == "cycle":
         root = workspace(args.workspace)
-        with locked(root):
+        with locked(root, recover=args.run):
             result = cycle(root, now, args.phase, args.site, args.limit, args.run)
         print(json.dumps(result, sort_keys=True))
         return 0 if result["status"] == "ok" else 2

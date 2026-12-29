@@ -48,6 +48,11 @@ def digest(body):
 
 def render(key, card, titles, today):
     validate(key, card, titles, today)
+    return _format_record(key, card)
+
+
+def _format_record(key, card):
+    # Identical bytes from the pinned card, independent of the review clock.
     t = TOPICS[key]
     c = {k: e(v) for k, v in card.items() if isinstance(v, str)}
     refs = [SOURCES[k] for k in t.refs]

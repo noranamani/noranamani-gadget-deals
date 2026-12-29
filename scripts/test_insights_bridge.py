@@ -39,6 +39,25 @@ class Delivery(unittest.TestCase):
         path.write_text(json.dumps(packet), encoding="utf-8")
         return path
 
+    def test_only_the_opted_in_file_gets_the_security_check(self):
+        from unittest.mock import Mock
+        path = self.write(payload(), drive=True)
+        check = Mock(return_value=-1)
+        def receive(apply):
+            return imp.receive(self.root, self.inbox, self.drive, NOW, TITLES, apply=apply, protection=check)
+        self.assertEqual(receive(True)["status"], "LOCAL_ONLY")
+        check.assert_not_called()
+        (self.inbox / "drive-ready.txt").write_text("gadget-week-v1", encoding="utf-8")
+        with self.assertRaisesRegex(imp.Stop, "mirror-replaced"):
+            receive(True)
+        check.assert_called_once_with(path, True)
+        self.assertFalse(list(self.root.glob("before-week-*")))
+        check.return_value = path.stat().st_ino
+        self.assertEqual(receive(False)["status"], "PREVIEW")
+        check.assert_called_with(path, False)
+        self.assertEqual(receive(True)["status"], "APPLIED")
+        self.assertEqual(receive(True)["status"], "UNCHANGED")
+
     def test_cycle_calendar_and_scheduled_budget(self):
         # Thu 31 Dec -> Tue 5 Jan, the calendar year changes. The weekly draft budget follows run time.
         for day in range(7):

@@ -126,6 +126,66 @@ class Handoff(unittest.TestCase):
             imp.prepare(blank(), fixture(PRE), NOW, TITLES)
 
 
+    def test_reopen_partial_transfer_without_rewriting_foreign_changes(self):
+        original = blank()
+        proposed, _ = imp.prepare(original, fixture(), NOW, TITLES)
+        for foreign in (False, True):
+            with TemporaryDirectory() as tmp:
+                root = Path(tmp).resolve()
+                (root / "inputs").mkdir()
+                for key, value in original.items():
+                    (root / "inputs" / (key + ".csv")).write_bytes(value)
+                replace = os.replace
+                def interrupt(source, dest):
+                    if Path(source).name == "search.new":
+                        raise KeyboardInterrupt()
+                    replace(source, dest)
+                with workspace.locked(root), patch.object(os, "replace", side_effect=interrupt):
+                    with self.assertRaises(KeyboardInterrupt):
+                        imp.replace_inputs(root, original, proposed)
+                marker = root / imp.PENDING
+                self.assertTrue(marker.is_file())
+                with self.assertRaises(FileExistsError), workspace.locked(root):
+                    self.fail("read-only invocation must not repair")
+                edited = root / "inputs" / "weekly.csv"
+                if foreign:
+                    edited.write_bytes(b"outside")
+                    with self.assertRaisesRegex(imp.Stop, "external-edit"), workspace.locked(root, recover=True):
+                        self.fail("foreign change")
+                    self.assertEqual(edited.read_bytes(), b"outside")
+                    self.assertTrue(marker.exists())
+                else:
+                    with workspace.locked(root, recover=True):
+                        for k, value in original.items():
+                            self.assertEqual((root / "inputs" / (k + ".csv")).read_bytes(), value)
+                        imp.replace_inputs(root, original, proposed)
+                    self.assertFalse(marker.exists())
+                    self.assertEqual(edited.read_bytes(), proposed["weekly"])
+
+    def test_process_exit_releases_the_native_workspace_lock(self):
+        import subprocess
+        code = ("import os, sys\nfrom pathlib import Path\n"
+                "from insights import workspace\n"
+                "with workspace.locked(Path(sys.argv[1])): os._exit(7)")
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            result = subprocess.run([sys.executable, "-B", "-X", "utf8", "-c", code, str(root)],
+                                    cwd=ROOT, capture_output=True, timeout=20,
+                                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            self.assertEqual(result.returncode, 7)
+            with workspace.locked(root):
+                with self.assertRaises(FileExistsError), workspace.locked(root):
+                    self.fail("two owners")
+            self.assertFalse((root / ".busy").exists())
+
+    def test_unknown_old_lock_is_not_removed(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".busy").mkdir()
+            with self.assertRaises(FileExistsError), workspace.locked(root, recover=True):
+                self.fail("legacy lock")
+            self.assertTrue((root / ".busy").is_dir())
+
     def test_backup_idempotence_and_recovery(self):
         original = blank()
         proposed, _ = imp.prepare(original, fixture(), NOW, TITLES)
