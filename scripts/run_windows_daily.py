@@ -16,7 +16,8 @@ import cloudflare_receipt
 from output_policy import OutputPolicy
 from pipeline_common import JST, PipelineError, digest, load_json, read_bytes, timestamp, write_json
 from publication_pipeline import validate_collection, validate_daily, validate_publication, prepare_publication, verify_bundle, week_label
-from run_windows_update import MissedCollection, load_config, run_update, require_start_window, REPOSITORY_URL
+from run_windows_update import (MissedCollection, load_config, run_update, require_start_window,
+                                REPOSITORY_URL, catch_up_open, resume_staged)
 from collection_pipeline import recheck_december_consent
 from windows_credentials import read_windows_credentials
 from windows_editorial import daily, weekly, require_windows_owner
@@ -60,16 +61,23 @@ def edit_snapshot(root, kind, now, policy):
     return {filename: read_bytes(root/filename)}
 
 
-def require_recovery_window(now):
+def require_recovery_window(now, *, catch_up=False, downstream=False):
     local = now.astimezone(JST).time().replace(tzinfo=None)
-    if not time(6, 10) <= local <= time(9, 10):
+    if catch_up and downstream:
+        # Work already started may use its reserved time, on the same day.
+        if time(6, 10) <= local <= time(23, 45):
+            return
+    if not (catch_up_open(now) if catch_up else time(6, 10) <= local <= time(9, 10)):
         raise PipelineError('OUTSIDE_RECOVERY_WINDOW')
 
 
-def fetch_main_ready(repo, clock, pause, *, recovering=False):
+def fetch_main_ready(repo, clock, pause, *, recovering=False, catch_up=False, downstream=False):
     """Bounded read-only readiness probe; never retries a push or API write."""
     for attempt in range(3):
-        (require_recovery_window if recovering else require_start_window)(clock())
+        if recovering:
+            require_recovery_window(clock(), catch_up=catch_up, downstream=downstream)
+        else:
+            require_start_window(clock())
         try:
             return repo.fetch_main()
         except PipelineError as exc:
@@ -96,7 +104,10 @@ def isolated_note_error(error):
 def orchestrate(cfg, clock=lambda: datetime.now(timezone.utc), pause=timing.sleep, log=None, *, recovering=False, catch_up=False):
     if not cfg['enabled']:
         raise PipelineError('PRODUCTION_DISABLED')
-    (require_recovery_window if recovering else require_start_window)(clock())
+    if recovering:
+        require_recovery_window(clock(), catch_up=catch_up)
+    else:
+        require_start_window(clock())
     root = cfg['runtime_dir']/'daily'
     with recoverable_lock(root):
         state = RecoveryState(root, clock().astimezone(JST).date().isoformat(), clock)
@@ -117,7 +128,9 @@ def orchestrate(cfg, clock=lambda: datetime.now(timezone.utc), pause=timing.slee
                 ('queries', 'config/queries.json'), ('siteConfig', 'config/site.json'))}
 
         def snapshot(label, expected=None):
-            sha = fetch_main_ready(repo, clock, pause, recovering=True)
+            if clock().astimezone(JST).date().isoformat() != state.value['date']:
+                raise PipelineError('WAIT_DATE_CHANGED')
+            sha = fetch_main_ready(repo, clock, pause, recovering=True, catch_up=catch_up, downstream=True)
             dest = run/label
             repo.archive(sha, dest)
             validate_collection(dest, clock())
@@ -197,7 +210,7 @@ def orchestrate(cfg, clock=lambda: datetime.now(timezone.utc), pause=timing.slee
                 repo.run('remote', 'add', 'origin', REPOSITORY_URL)
             if repo.run('rev-parse', '--is-bare-repository').strip() != b'true' or repo.run('remote', 'get-url', 'origin').decode().strip() != REPOSITORY_URL:
                 raise PipelineError('RUNTIME_REPOSITORY_INVALID')
-            base = fetch_main_ready(repo, clock, pause, recovering=recovering)
+            base = fetch_main_ready(repo, clock, pause, recovering=recovering, catch_up=catch_up)
             if not readiness_confirmed:
                 state.checkpoint('network_readiness', commit=base)
                 state.success('network_readiness', {}, {})
@@ -210,20 +223,30 @@ def orchestrate(cfg, clock=lambda: datetime.now(timezone.utc), pause=timing.slee
                 validate_collection(existing, clock())
                 reused = True
             if not reused:
-                permit = None
-                try:
-                    require_start_window(clock())
-                except PipelineError:
-                    if not (recovering and catch_up and cloudflare_receipt.official(existing)):
-                        raise PipelineError('MISSED_COLLECTION_WINDOW') from None
-                    permit = MissedCollection(clock(), state, base, existing)
-                # An interrupted/failed API attempt is never repeated automatically.
-                state.begin('collection', hashes(existing), limit=1)
-                state.checkpoint('collection', write_intent=True)
-                if permit is None:
-                    run_update(cfg, True, clock=clock)
+                previous = state.row('collection')
+                if (recovering and catch_up and previous['attempts'] and previous['outputSha256']
+                        and not previous['writeIntent'] and cloudflare_receipt.official(existing)):
+                    resume_staged(cfg, state, existing, repo, base, clock)
                 else:
-                    run_update(cfg, True, clock=clock, missed=permit)
+                    permit = None
+                    try:
+                        require_start_window(clock())
+                    except PipelineError:
+                        if not (recovering and catch_up and cloudflare_receipt.official(existing)):
+                            raise PipelineError('MISSED_COLLECTION_WINDOW') from None
+                        permit = MissedCollection(clock(), state, base, existing)
+
+                    def reserve():
+                        state.begin('collection', hashes(existing), limit=1)
+                        state.checkpoint('collection', write_intent=True)
+
+                    if permit is None:
+                        reserve()
+                        run_update(cfg, True, clock=clock, ledger=state)
+                    else:
+                        # Transient read failures during eligibility checks do
+                        # not reserve a request. The guarded sender reserves once.
+                        run_update(cfg, True, clock=clock, missed=permit, ledger=state, reserve=reserve)
             _, collected = snapshot('collected')
             product_hash = digest(collected/'data/products.json')
             state.bind(product_hash)
@@ -371,7 +394,7 @@ def main():
     parser.add_argument('--apply', action='store_true')
     parser.add_argument('--resume', action='store_true', help='Reconcile incomplete stages; no late API collection')
     parser.add_argument('--status', action='store_true', help='Read local stage state only; no credentials or network')
-    parser.add_argument('--catch-up', action='store_true', help='One missed morning collection, only with --resume --apply')
+    parser.add_argument('--catch-up', action='store_true', help='Recover the current local day only, with --resume --apply')
     args = parser.parse_args()
     if args.catch_up and (not args.resume or not args.apply or args.status):
         parser.error('catch-up requires --resume --apply')
@@ -386,10 +409,8 @@ def main():
             return 0
         if args.catch_up:
             current = datetime.now(timezone.utc)
-            local = current.astimezone(JST).time()
-            # A logon outside the approved hours must not write a bogus daily
-            # failure or interfere with another consumer checking the last result.
-            if not time(6, 10) <= local <= time(9, 10):
+            # Do not start a generation that cannot finish on the same business day.
+            if not catch_up_open(current):
                 print('RECOVERY_NOT_DUE')
                 return 0
         log = RunLog(cfg['runtime_dir']/'daily', lambda: datetime.now(timezone.utc))

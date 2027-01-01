@@ -4,6 +4,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
+import shutil
 import uuid
 from datetime import datetime, time, timezone, timedelta
 from pathlib import Path
@@ -11,7 +13,7 @@ from pathlib import Path
 from collection_pipeline import collect_generation, recheck_december_consent, validate_queries
 from git_pipeline import GitRepository, valid_sha
 from pipeline_common import (COLLECTION_FILES, JST, PipelineError, load_json, digest, parse_json,
-                             read_bytes, timestamp)
+                             read_bytes, timestamp, history_day, HISTORY_JST_FROM, history_preserved, sha256)
 from rakuten_client import RakutenClient, validate_proxy
 from windows_credentials import affiliate_proof, read_windows_credentials
 from output_policy import OutputPolicy
@@ -62,21 +64,29 @@ def require_push_window(now: datetime, started: datetime, expiry: str) -> None:
         raise PipelineError('AFFILIATE_PROOF_EXPIRED')
 
 
+def catch_up_open(now):
+    """Leave five minutes for collection and the existing publisher's 15-minute budget."""
+    local = now.astimezone(JST)
+    end = time(23, 40) if local.date() >= HISTORY_JST_FROM else time(9, 10)
+    return time(6, 10) <= local.time() <= end
+
+
 class MissedCollection:
-    """A separate same-morning permit. The regular job keeps its original limits."""
+    """One unstarted business day. The regular job keeps its original limits."""
     def __init__(self, now, state, base, source):
         self.base = base
         self.start = now
         local = now.astimezone(JST)
         row = state.row('collection')
-        # History dates are UTC. Starting after 09:00 JST would consume the
-        # next morning's price-history date. Do not backfill that slot.
-        if not time(6, 25) < local.time() <= time(8, 59, 30):
+        legacy = local.date() < HISTORY_JST_FROM
+        if (local.time() <= time(6, 25) or not catch_up_open(now)
+                or (legacy and local.time() > time(8, 59, 30))):
             raise PipelineError('MISSED_COLLECTION_WINDOW')
         if (state.value['date'] != local.date().isoformat() or state.value['generation']
                 or row['attempts'] != 0 or row['writeIntent'] or row['startedAt']
                 or row['status'] not in ('pending', 'failed')
-                or row['lastFailureCode'] not in (None, 'MISSED_COLLECTION_WINDOW')
+                or row['lastFailureCode'] not in (None, 'MISSED_COLLECTION_WINDOW',
+                    'GIT_COMMAND_FAILED', 'GIT_UNAVAILABLE_OR_TIMEOUT', 'RECOVERY_BACKOFF')
                 or any(state.row(k)['status'] != 'pending'
                        for k in ('daily_editorial', 'site_build', 'publication'))
                 or (state.root/'dispatch'/(state.value['date']+'.json')).exists()):
@@ -84,14 +94,16 @@ class MissedCollection:
         status = load_json(source/'data/collection-status.json')
         product = load_json(source/'data/products.json')
         history = load_json(source/'data/history.json')
-        today = now.astimezone(timezone.utc).date().isoformat()
+        today = history_day(now).isoformat()
         if (timestamp(status['collectedAt']).astimezone(JST).date() >= local.date()
                 or product['updatedAt'] != status['collectedAt']
                 or status.get('productsSha256') != digest(source/'data/products.json')
                 or status.get('historySha256') != digest(source/'data/history.json')
                 or any(point['date'] >= today for series in history.values() for point in series)):
             raise PipelineError('COLLECTION_GENERATION_MISMATCH')
-        self.end = min(local + timedelta(minutes=5), local.replace(hour=9, minute=3, second=0, microsecond=0))
+        self.end = local + timedelta(minutes=5)
+        if legacy:
+            self.end = min(self.end, local.replace(hour=9, minute=3, second=0, microsecond=0))
 
     def verify_unreleased(self, repo, runtime):
         # Recheck under the collection lock, including a detached/partially
@@ -101,28 +113,118 @@ class MissedCollection:
         if runs.exists() and any(datetime.fromtimestamp(p.stat().st_mtime, JST).date() >= day
                                  for p in runs.iterdir() if p.is_dir()):
             raise PipelineError('STAGE_RESULT_UNCONFIRMED')
-        branch = 'refs/heads/cloudflare-release'
-        repo.run('fetch', '--no-tags', 'origin', branch)
-        tip = repo.run('rev-parse', 'FETCH_HEAD').decode('ascii').strip()
-        if not valid_sha(tip):
-            raise PipelineError('CF_SOURCE_MISMATCH')
-        release = parse_json(repo.run('show', tip + ':site/release-status.json'))
-        if (not isinstance(release, dict) or
-                timestamp(release.get('collectedAt')).astimezone(JST).date() >= day
-                or repo.run('ls-remote', 'origin', branch).decode('ascii').split() != [tip, branch]
-                or repo.remote_tip() != self.base):
-            raise PipelineError('PUBLICATION_SOURCE_CHANGED')
+        confirm_prior_release(repo, self.base, day)
 
     def check(self, now, *, starting=False, pushing=False):
         if now < self.start or now > self.end:
             raise PipelineError('COLLECTION_DEADLINE_EXCEEDED')
-        if starting and now.astimezone(JST).time() > time(8, 59, 30):
+        local = now.astimezone(JST)
+        if starting and local.date() < HISTORY_JST_FROM and local.time() > time(8, 59, 30):
             raise PipelineError('MISSED_COLLECTION_WINDOW')
         if pushing and now + timedelta(seconds=90) > self.end:
             raise PipelineError('INSUFFICIENT_PUSH_TIME')
 
 
-def run_update(cfg: dict, apply: bool, clock=lambda: datetime.now(timezone.utc), *, missed=None) -> dict:
+def confirm_prior_release(repo, base, day):
+    branch = 'refs/heads/cloudflare-release'
+    repo.run('fetch', '--no-tags', 'origin', branch)
+    tip = repo.run('rev-parse', 'FETCH_HEAD').decode('ascii').strip()
+    if not valid_sha(tip):
+        raise PipelineError('CF_SOURCE_MISMATCH')
+    release = parse_json(repo.run('show', tip + ':site/release-status.json'))
+    if (not isinstance(release, dict) or
+            timestamp(release.get('collectedAt')).astimezone(JST).date() >= day
+            or repo.run('ls-remote', 'origin', branch).decode('ascii').split() != [tip, branch]
+            or repo.remote_tip() != base):
+        raise PipelineError('PUBLICATION_SOURCE_CHANGED')
+
+
+def sealed_generation(root):
+    return {Path(f).stem.replace('-', '_'): digest(root / f) for f in COLLECTION_FILES}
+
+
+def resume_staged(cfg, state, source, repo, base, clock):
+    """Only complete, verified, locally staged files with no Git send intent.
+    Once the write boundary was reached the only possible recovery is to
+    compare the remote generation. Never repeat an API call or an uncertain push.
+    """
+    from publication_pipeline import validate_collection
+    row = state.row('collection')
+    now = clock()
+    local = now.astimezone(JST)
+    if (state.value['date'] != local.date().isoformat() or state.value['generation']
+            or row['attempts'] != 1 or row['writeIntent'] or row['commit'] != base
+            or row['status'] not in ('running', 'failed')
+            or set(row['outputSha256']) != {'products', 'history', 'collection_status'}
+            or any(state.row(k)['status'] != 'pending'
+                   for k in ('daily_editorial', 'site_build', 'publication'))
+            or (state.root / 'dispatch' / (state.value['date']+'.json')).exists()):
+        raise PipelineError('STAGE_RESULT_UNCONFIRMED')
+    if row['nextRetryAt'] is not None and now < timestamp(row['nextRetryAt']):
+        raise PipelineError('RECOVERY_BACKOFF')
+    root = cfg['runtime_dir']
+    with recoverable_lock(root):
+        candidates = [p for p in (root/'runs').iterdir() if p.is_dir() and
+                      datetime.fromtimestamp(p.stat().st_mtime, JST).date() >= local.date()]
+        if len(candidates) != 1 or not re.fullmatch('[a-f0-9]{32}', candidates[0].name):
+            raise PipelineError('STAGE_RESULT_UNCONFIRMED')
+        store = candidates[0] / 'store'
+        pointer = load_json(store / 'CURRENT.json')
+        selected = pointer.get('generation')
+        if not isinstance(selected, str) or not re.fullmatch('generations/[a-f0-9]{32}', selected):
+            raise PipelineError('RECOVERY_STATE_INVALID')
+        saved = store / selected
+        if (saved.resolve() != saved or sealed_generation(saved) != row['outputSha256']
+                or pointer.get('sha256') != {f: digest(saved/f) for f in COLLECTION_FILES}):
+            raise PipelineError('RECOVERY_GENERATION_CHANGED')
+        # Use the already verified archive of this exact base for configuration.
+        snapshot = source.parent / 'saved-collection'
+        shutil.copytree(source/'config', snapshot/'config')
+        (snapshot/'data').mkdir()
+        for f in COLLECTION_FILES:
+            shutil.copyfile(saved/f, snapshot/f)
+        if sealed_generation(snapshot) != row['outputSha256']:
+            raise PipelineError('RECOVERY_GENERATION_CHANGED')
+        products, history, status, _ = validate_collection(snapshot, now)
+        if (status['sourceCommit'] != base or
+                status['historyPreservation'] != history_preserved(load_json(source/'data/history.json'), history)
+                or timestamp(status['collectedAt']) < timestamp(row['startedAt']) - timedelta(minutes=5)):
+            raise PipelineError('RECOVERY_GENERATION_CHANGED')
+        credentials = read_windows_credentials()
+        proof = affiliate_proof(cfg['affiliate_proof'], credentials, now)
+        if (proof.get('verified') is not True or timestamp(proof['expiresAt']) !=
+                timestamp(status['affiliateVerificationExpiresAt'])):
+            raise PipelineError('AFFILIATE_CONFIRMATION_REQUIRED')
+        policy = OutputPolicy(credentials)
+        # The initial run already verified every URL against the live API
+        # before sealing this exact triple. Do not create new API approval
+        # from a local file or transfer trust to altered product bytes.
+        for item in [item for group in products['categories'] for item in group['items']] + products['deals']:
+            policy.check_tracking_url(item['url'])
+        policy.reject(history, 'history')
+        policy.reject(status, 'status')
+        confirm_prior_release(repo, base, local.date())
+        files = {f: read_bytes(snapshot/f) for f in COLLECTION_FILES}
+        if any(sha256(data) != row['outputSha256'][Path(f).stem.replace('-', '_')]
+               for f, data in files.items()):
+            raise PipelineError('RECOVERY_GENERATION_CHANGED')
+        commit = repo.prepare_commit(base, files, 'collection')
+
+        def before_push():
+            at = clock()
+            validate_collection(snapshot, at)
+            recheck_december_consent(cfg['affiliate_proof'], status, at)
+            if (at < now or at.astimezone(JST).date() != local.date() or
+                    at + timedelta(seconds=90) >= min(timestamp(proof['expiresAt']),
+                                                      timestamp(status['collectedAt']) + timedelta(hours=3))):
+                raise PipelineError('INSUFFICIENT_PUSH_TIME')
+            state.checkpoint('collection', commit=commit, write_intent=True)
+
+        repo.push_if_unchanged(base, commit, before_push=before_push)
+
+
+def run_update(cfg: dict, apply: bool, clock=lambda: datetime.now(timezone.utc), *,
+               missed=None, ledger=None, reserve=None) -> dict:
     if apply and not cfg['enabled']:
         raise PipelineError('PRODUCTION_DISABLED')
     started = clock()
@@ -152,6 +254,8 @@ def run_update(cfg: dict, apply: bool, clock=lambda: datetime.now(timezone.utc),
         if missed is not None:
             missed.verify_unreleased(repo, cfg['runtime_dir'])
             missed.check(clock(), starting=True)
+        if reserve is not None:
+            reserve()
         run = cfg['runtime_dir'] / 'runs' / uuid.uuid4().hex
         source = run / 'input'
         repo.archive(base, source)
@@ -181,6 +285,11 @@ def run_update(cfg: dict, apply: bool, clock=lambda: datetime.now(timezone.utc),
                 raise PipelineError('AFFILIATE_PROOF_EXPIRED')
             generation = Path(result['generation'])
             files = {name: read_bytes(generation / name) for name in COLLECTION_FILES}
+            if ledger is not None:
+                if not isinstance(client.output_policy, OutputPolicy):
+                    raise PipelineError('UNVERIFIED_TRACKING_URL')
+                # The API phase is complete. The push has not been attempted.
+                ledger.checkpoint('collection', commit=base, outputs=sealed_generation(generation))
             commit = repo.prepare_commit(base, files, 'collection')
             def before_push():
                 recheck_december_consent(cfg['affiliate_proof'], result['status'], clock())
@@ -190,6 +299,8 @@ def run_update(cfg: dict, apply: bool, clock=lambda: datetime.now(timezone.utc),
                     missed.check(clock(), pushing=True)
                     if timestamp(verification['expiresAt']) <= clock() + timedelta(seconds=90):
                         raise PipelineError('AFFILIATE_PROOF_EXPIRED')
+                if ledger is not None:
+                    ledger.checkpoint('collection', commit=commit, write_intent=True)
             repo.push_if_unchanged(base, commit, before_push=before_push)
             result.update(pushed=True, commit=commit)
         return result

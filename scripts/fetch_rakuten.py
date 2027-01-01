@@ -117,7 +117,9 @@ def build_products(cfg: dict, queries: list, history: dict, requester, now=None)
     """Pure generation: caller owns validation, transport, transaction and publication."""
     history = copy.deepcopy(history)
     now = now or datetime.now(timezone.utc)
-    day = now.strftime("%Y-%m-%d")
+    from pipeline_common import history_day, HISTORY_JST_FROM
+    bucket = history_day(now)
+    day = bucket.isoformat()
     updated_at = now.isoformat().replace("+00:00", "Z")
     metric_history = {code: [row for row in rows if row["date"] != day]
                       for code, rows in history.items()}
@@ -221,6 +223,9 @@ def build_products(cfg: dict, queries: list, history: dict, requester, now=None)
             "historyDays": max_days,
         },
     }
+    if bucket >= HISTORY_JST_FROM:
+        out["methodology"]["historyDateBasis"] = "Asia/Tokyo"
+        out["methodology"]["historyJstFrom"] = HISTORY_JST_FROM.isoformat()
     return out, history
 
 
