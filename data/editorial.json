@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-12-29T21:30:01.558852+00:00",
-  "sourceProductsSha256": "131f9087dc465bdd8021fb12f70450cd3701c3eb36feae201b823c93fd4b4dfb",
+  "generatedAt": "2027-01-01T02:22:46.897680+00:00",
+  "sourceProductsSha256": "69d89ffd89c81ea33ce8349ae84d4f54a8aaff869a879cb7e75142c2ed66864e",
   "dailyHeadline": "ガジェットの価格比較と価格履歴",
   "dailySummary": "掲載商品の価格・レビュー件数・送料条件を比較できます。値下がり候補は保存済みの価格履歴に対する判定で、市場全体の最安値を示すものではありません。",
   "featuredDeals": [
@@ -17,11 +17,11 @@
       "reason": "保存済みの価格履歴に対する値下がり候補です。販売条件を確認してください。"
     },
     {
-      "code": "jandkshop:10000248",
+      "code": "sunivision:10000286",
       "reason": "保存済みの価格履歴に対する値下がり候補です。販売条件を確認してください。"
     },
     {
-      "code": "sunivision:10000286",
+      "code": "fanxiang-official:10000076",
       "reason": "保存済みの価格履歴に対する値下がり候補です。販売条件を確認してください。"
     }
   ],
