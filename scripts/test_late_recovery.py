@@ -100,7 +100,9 @@ class InterruptedGeneration(fx.TemporarySource):
         self.now = FIRST
         (self.root/'scripts').mkdir()
         shutil.copyfile(fx.ROOT/'scripts/build_site.py', self.root/'scripts/build_site.py')
-        self.runtime = self.base / 'isolated'
+        # Match load_config, which resolves short Windows temp path aliases
+        # and the installation's runtime junction before checking descendants.
+        self.runtime = self.base.resolve(strict=True) / 'isolated'
         self.cfg = {'enabled':True, 'runtime_dir':self.runtime, 'proxy_url':None,
                     'ca_bundle':None,'affiliate_proof':None}
         self.repository = Mock()
@@ -248,6 +250,22 @@ class InterruptedGeneration(fx.TemporarySource):
         self.assertTrue(self.resume()['publicationVerified'])
         self.assertEqual(self.repository.push_if_unchanged.call_count,2)
         self.assertEqual(self.client.call_count,self.budget)
+
+    def test_lost_push_different_valid_remote_not_adopted(self):
+        def lost(*a,**kw):
+            self.push(*a,**kw)
+            raise PipelineError('PUSH_RESULT_UNCERTAIN')
+        self.repository.push_if_unchanged.side_effect = lost
+        with self.assertRaisesRegex(PipelineError,'PUSH_RESULT_UNCERTAIN'):
+            self.process()
+        # Still validates as JSON, but it is not the sealed local receipt.
+        stamp = self.root/'data/collection-status.json'
+        stamp.write_bytes(stamp.read_bytes()+b' ')
+        with self.assertRaisesRegex(PipelineError,'RECOVERY_GENERATION_CHANGED'):
+            self.resume()
+        self.repository.push_if_unchanged.assert_called_once()
+        self.assertEqual(self.client.call_count,self.budget)
+        self.observed.assert_not_called()
 
     def test_unconfirmed_write_not_resent(self):
         def lost(base,commit,before_push):

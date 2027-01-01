@@ -17,7 +17,7 @@ from output_policy import OutputPolicy
 from pipeline_common import JST, PipelineError, digest, load_json, read_bytes, timestamp, write_json
 from publication_pipeline import validate_collection, validate_daily, validate_publication, prepare_publication, verify_bundle, week_label
 from run_windows_update import (MissedCollection, load_config, run_update, require_start_window,
-                                REPOSITORY_URL, catch_up_open, resume_staged)
+                                REPOSITORY_URL, catch_up_open, resume_staged, sealed_generation)
 from collection_pipeline import recheck_december_consent
 from windows_credentials import read_windows_credentials
 from windows_editorial import daily, weekly, require_windows_owner
@@ -248,6 +248,9 @@ def orchestrate(cfg, clock=lambda: datetime.now(timezone.utc), pause=timing.slee
                         # not reserve a request. The guarded sender reserves once.
                         run_update(cfg, True, clock=clock, missed=permit, ledger=state, reserve=reserve)
             _, collected = snapshot('collected')
+            sealed = state.row('collection')['outputSha256']
+            if 'collection_status' in sealed and sealed_generation(collected) != sealed:
+                raise PipelineError('RECOVERY_GENERATION_CHANGED')
             product_hash = digest(collected/'data/products.json')
             state.bind(product_hash)
             state.success('collection', hashes(existing), hashes(collected), confirmation='remote_validated' if reused else 'executed')
