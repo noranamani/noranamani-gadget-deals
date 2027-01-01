@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "collectedAt": "2027-01-01T02:22:03.550436Z",
-  "sourceCommit": "44b55cffa39733139b8950efa16ed9cb795202b5",
-  "productsSha256": "69d89ffd89c81ea33ce8349ae84d4f54a8aaff869a879cb7e75142c2ed66864e",
-  "historySha256": "f58927b26ebf3fa8be7201a99dbdde15f27d8b4322f58a665942a3135de3fee7",
+  "collectedAt": "2027-01-01T21:10:03.842869Z",
+  "sourceCommit": "55219f4e17a754aef9a9a94c9bd734628a8e337d",
+  "productsSha256": "91c353a04a99163c47e9aef52d20b660e315862e3d5e99feb6581b0b4754df79",
+  "historySha256": "8f13c64fc4e6c6f84291539bf92a2d9454f470b3fb930a10ee90c7224f34067f",
   "queriesSha256": "3405fa02412fbc07ca96cb27f10deba378b799d2d87ab3b994fb541a2f6f1567",
   "siteConfigSha256": "7b6456fc1ca5d95042d3415faf6b7511452614ac86b4945832e59401819a0698",
   "affiliateVerified": true,
@@ -42,7 +42,7 @@
     },
     {
       "id": "carplay-android-auto",
-      "fetchedUnique": 52,
+      "fetchedUnique": 53,
       "displayed": 18
     },
     {
@@ -77,9 +77,9 @@
     }
   ],
   "historyPreservation": {
-    "previousKeys": 860,
-    "previousRecords": 33788,
-    "currentKeys": 864,
-    "currentRecords": 34397
+    "previousKeys": 864,
+    "previousRecords": 34397,
+    "currentKeys": 866,
+    "currentRecords": 35007
   }
 }
