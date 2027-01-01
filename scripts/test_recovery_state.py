@@ -347,8 +347,11 @@ class ResumeTests(unittest.TestCase):
     def test_api_failure_or_interruption_is_not_automatically_retried(self):
         f = self.fixture()
         f.fixture.edit('collection-status.json', collectedAt=(f.current-timedelta(days=1)).isoformat())
+        def reject(*args, reserve, **kwargs):
+            reserve(f.head)
+            raise PipelineError('RAKUTEN_HTTP_429')
         with patch('run_windows_daily.GitRepository', return_value=f.repo), \
-                patch('run_windows_daily.run_update', side_effect=PipelineError('RAKUTEN_HTTP_429')) as api:
+                patch('run_windows_daily.run_update', side_effect=reject) as api:
             with self.assertRaisesRegex(PipelineError, '429'):
                 orchestrate(f.cfg, f.clock, f.pause)
             f.current += timedelta(minutes=2)

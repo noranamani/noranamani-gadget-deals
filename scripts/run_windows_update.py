@@ -86,7 +86,8 @@ class MissedCollection:
                 or row['attempts'] != 0 or row['writeIntent'] or row['startedAt']
                 or row['status'] not in ('pending', 'failed')
                 or row['lastFailureCode'] not in (None, 'MISSED_COLLECTION_WINDOW',
-                    'GIT_COMMAND_FAILED', 'GIT_UNAVAILABLE_OR_TIMEOUT', 'RECOVERY_BACKOFF')
+                    'GIT_COMMAND_FAILED', 'GIT_UNAVAILABLE_OR_TIMEOUT', 'RECOVERY_BACKOFF',
+                    'PUBLICATION_SOURCE_CHANGED', 'GIT_RATE_LIMITED')
                 or any(state.row(k)['status'] != 'pending'
                        for k in ('daily_editorial', 'site_build', 'publication'))
                 or (state.root/'dispatch'/(state.value['date']+'.json')).exists()):
@@ -255,7 +256,7 @@ def run_update(cfg: dict, apply: bool, clock=lambda: datetime.now(timezone.utc),
             missed.verify_unreleased(repo, cfg['runtime_dir'])
             missed.check(clock(), starting=True)
         if reserve is not None:
-            reserve()
+            reserve(base)
         run = cfg['runtime_dir'] / 'runs' / uuid.uuid4().hex
         source = run / 'input'
         repo.archive(base, source)

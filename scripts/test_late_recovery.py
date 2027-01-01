@@ -279,6 +279,74 @@ class InterruptedGeneration(fx.TemporarySource):
         self.repository.push_if_unchanged.assert_called_once()
         self.assertEqual(self.client.call_count,self.budget)
 
+    def regular(self):
+        self.now = FIRST.replace(hour=6, minute=10)
+        return daily.orchestrate(self.cfg, lambda: self.now, lambda _: self.fail('unexpected wait'))
+
+    def before_reservation(self, second, code):
+        # Readiness succeeds. The second Git read under the collection lock fails.
+        self.repository.fetch_main.side_effect = [self.base_commit, second]
+        with self.assertRaisesRegex(PipelineError, code):
+            self.regular()
+        row = self.ledger()['collection']
+        self.assertEqual(row['status'], 'failed')
+        self.assertFalse(row['writeIntent'])
+        self.assertEqual(row['attempts'], 0)
+        self.assertIsNone(row['startedAt'])
+        self.assertFalse((self.runtime/'runs').exists())
+        self.client.assert_not_called()
+        self.repository.push_if_unchanged.assert_not_called()
+        self.repository.fetch_main.side_effect = lambda: self.base_commit
+
+    def test_regular_git_disconnect_then_same_day_recovery(self):
+        self.before_reservation(PipelineError('GIT_UNAVAILABLE_OR_TIMEOUT'), 'GIT_UNAVAILABLE_OR_TIMEOUT')
+        self.now = FIRST
+        self.assertTrue(self.process()['publicationVerified'])
+        self.assertEqual(self.ledger()['collection']['attempts'], 1)
+        self.assertEqual(self.client.call_count, self.budget)
+        self.assertEqual(self.repository.push_if_unchanged.call_count, 2)
+        self.api.dispatch.assert_not_called()
+
+    def test_regular_git_disconnect_then_recovery_at_first_slot(self):
+        self.before_reservation(PipelineError('GIT_COMMAND_FAILED'), 'GIT_COMMAND_FAILED')
+        self.now += timedelta(minutes=5)
+        def advance(seconds):
+            self.now += timedelta(seconds=seconds)
+        result = daily.orchestrate(self.cfg, lambda: self.now, advance, recovering=True, catch_up=True)
+        self.assertTrue(result['publicationVerified'])
+        self.assertEqual(self.client.call_count, self.budget)
+        self.assertEqual(self.repository.push_if_unchanged.call_count, 2)
+
+    def test_regular_git_throttle_waits_for_a_later_slot(self):
+        self.before_reservation(PipelineError('GIT_RATE_LIMITED'), 'GIT_RATE_LIMITED')
+        self.assertEqual(self.repository.fetch_main.call_count, 2)
+        self.now = FIRST
+        self.assertTrue(self.process()['publicationVerified'])
+        self.assertEqual(self.client.call_count, self.budget)
+
+    def test_regular_changed_input_is_rechecked_from_scratch(self):
+        self.before_reservation('9'*40, 'PUBLICATION_SOURCE_CHANGED')
+        self.base_commit = '9'*40
+        self.now = FIRST
+        self.assertTrue(self.process()['publicationVerified'])
+        self.assertEqual(self.client.call_count, self.budget)
+
+    def test_regular_uncertain_request_does_not_open_new_budget(self):
+        def failed(_):
+            row = self.ledger()['collection']
+            self.assertTrue(row['writeIntent'])
+            self.assertEqual(row['attempts'], 1)
+            raise PipelineError('RAKUTEN_HTTP_429')
+        self.client.side_effect = failed
+        with self.assertRaisesRegex(PipelineError, '429'):
+            self.regular()
+        for when in (self.now + timedelta(minutes=5), FIRST):
+            self.now = when
+            with self.assertRaisesRegex(PipelineError, 'UNCONFIRMED|STAGE_RETRY_LIMIT'):
+                self.process()
+        self.client.assert_called_once()
+        self.repository.push_if_unchanged.assert_not_called()
+
     def test_preflight_disconnect_does_not_consume_api_or_push(self):
         with patch.object(update,'confirm_prior_release', side_effect=PipelineError('GIT_COMMAND_FAILED')):
             with self.assertRaisesRegex(PipelineError,'GIT_COMMAND_FAILED'):

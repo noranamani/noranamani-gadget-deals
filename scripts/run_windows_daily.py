@@ -236,17 +236,18 @@ def orchestrate(cfg, clock=lambda: datetime.now(timezone.utc), pause=timing.slee
                             raise PipelineError('MISSED_COLLECTION_WINDOW') from None
                         permit = MissedCollection(clock(), state, base, existing)
 
-                    def reserve():
+                    if previous['attempts'] or previous['writeIntent'] or previous['startedAt']:
+                        raise PipelineError('STAGE_RESULT_UNCONFIRMED')
+
+                    def reserve(locked_base):
+                        if locked_base != base:
+                            raise PipelineError('PUBLICATION_SOURCE_CHANGED')
                         state.begin('collection', hashes(existing), limit=1)
                         state.checkpoint('collection', write_intent=True)
 
-                    if permit is None:
-                        reserve()
-                        run_update(cfg, True, clock=clock, ledger=state)
-                    else:
-                        # Transient read failures during eligibility checks do
-                        # not reserve a request. The guarded sender reserves once.
-                        run_update(cfg, True, clock=clock, missed=permit, ledger=state, reserve=reserve)
+                    # Both paths reserve only after the final read under the
+                    # collection lock, before creating a run or sending requests.
+                    run_update(cfg, True, clock=clock, missed=permit, ledger=state, reserve=reserve)
             _, collected = snapshot('collected')
             sealed = state.row('collection')['outputSha256']
             if 'collection_status' in sealed and sealed_generation(collected) != sealed:
