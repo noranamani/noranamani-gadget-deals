@@ -19,6 +19,19 @@ class PipelineError(RuntimeError):
     """Only fixed error codes belong here; never interpolate URLs, payloads or credentials."""
 
 
+# Migration boundary, not an expiry: historic UTC buckets are immutable.
+# From this local day on, a delayed collection and the next regular morning
+# have different keys even when the two instants share a UTC date.
+HISTORY_JST_FROM = date(2027, 1, 1)
+
+
+def history_day(instant: datetime) -> date:
+    if instant.tzinfo is None or instant.utcoffset() is None:
+        raise PipelineError('TIMESTAMP_INVALID')
+    local = instant.astimezone(JST).date()
+    return local if local >= HISTORY_JST_FROM else instant.astimezone(timezone.utc).date()
+
+
 def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 

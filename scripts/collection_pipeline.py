@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from fetch_rakuten import build_products, unwrap_items
-from pipeline_common import (PipelineError, SnapshotStore, assert_no_secrets, digest, history_preserved,
+from pipeline_common import (PipelineError, SnapshotStore, assert_no_secrets, digest, history_day, history_preserved,
                              json_bytes, load_json, sha256, source_hashes, timestamp, validate_history)
 from rakuten_client import RakutenClient, affiliate_url
 from affiliate_continuity import CONTINUITY_MODES, DECEMBER_MODE, FOLLOWUP_MODE, validate_continuity
@@ -84,8 +84,11 @@ def collect_generation(root: Path, state: Path, requester, verification: dict,
     validate_queries(queries)
     if not isinstance(cfg, dict):
         raise PipelineError('SITE_CONFIG_INVALID')
-    if any(row['date'] > now.astimezone(timezone.utc).date().isoformat() for rows in history.values() for row in rows):
+    day = history_day(now).isoformat()
+    if any(row['date'] > day for rows in history.values() for row in rows):
         raise PipelineError('HISTORY_FROM_FUTURE')
+    if any(rows and rows[-1]['date'] == day for rows in history.values()):
+        raise PipelineError('HISTORY_DAY_ALREADY_PRESENT')
     previous = load_json(root / 'data/products.json')
     if not isinstance(previous, dict) or not isinstance(previous.get('categories'), list):
         raise PipelineError('PREVIOUS_PRODUCTS_INVALID')

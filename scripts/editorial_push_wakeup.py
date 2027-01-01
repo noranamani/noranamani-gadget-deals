@@ -27,16 +27,18 @@ CF_WORKFLOW = "cloudflare-preview-release.yml"
 EARLIEST = time(6, 20)
 TARGET = time(6, 50)
 LATEST = time(9, 5)
+# The existing publishing job has a 15-minute execution limit.
+CF_LATEST = time(23, 45)
 MAX_EVENT_AGE = timedelta(hours=3)
 ACTIVE = {"queued", "in_progress", "waiting", "pending", "requested"}
 
 
-def slot_delay(now: datetime, pushed: datetime) -> float | None:
+def slot_delay(now: datetime, pushed: datetime, *, cloudflare=False) -> float | None:
     """Seconds until 06:50, zero inside the permitted window, None to skip."""
     now_local, pushed_local = now.astimezone(JST), pushed.astimezone(JST)
     if now_local.date() != pushed_local.date():
         return None  # A next-day delayed push may not wake a new day's site.
-    if (now_local.time() < EARLIEST or now_local.time() > LATEST
+    if (now_local.time() < EARLIEST or now_local.time() > (CF_LATEST if cloudflare else LATEST)
             or pushed_local.time() < EARLIEST):
         return None
     if pushed > now + timedelta(minutes=2) or now - pushed > MAX_EVENT_AGE:
@@ -45,7 +47,38 @@ def slot_delay(now: datetime, pushed: datetime) -> float | None:
     return max(0.0, (target - now_local).total_seconds())
 
 
-def dispatch_allowed(rows: list, now: datetime, *, cloudflare=False) -> bool:
+def failed_before_write(get, row, pushed):
+    """A prior schedule that could not publish the new editorial generation.
+    Any unknown outcome, re-run or attempted release retains the original veto.
+    """
+    if (row.get("conclusion") != "failure" or row.get("run_attempt") != 1
+            or row.get("path") != ".github/workflows/" + CF_WORKFLOW
+            or timestamp(row["created_at"]) >= pushed):
+        return False
+    response = get(f'actions/runs/{row["id"]}/jobs?filter=latest&per_page=100')
+    jobs = response.get("jobs") if isinstance(response, dict) else None
+    if not isinstance(jobs, list) or len(jobs) != 1 or response.get("total_count") != 1:
+        return False
+    job = jobs[0]
+    if (not isinstance(job, dict) or job.get("name") != "release"
+            or job.get("run_id") != row["id"] or job.get("conclusion") != "failure"
+            or job.get("status") != "completed" or not isinstance(job.get("steps"), list)):
+        return False
+    audit = "Check delayed production schedule (read-only audit for an expired same-day snapshot)"
+    publish = "Prepare and publish current verified snapshot to release branch"
+    steps = job["steps"]
+    if any(not isinstance(s, dict) or not isinstance(s.get("name"), str) for s in steps):
+        return False
+    gate = [i for i, s in enumerate(steps) if s["name"] == audit]
+    writes = [i for i, s in enumerate(steps) if s["name"] == publish]
+    return (len(gate) == len(writes) == 1 and gate[0] < writes[0]
+            and steps[gate[0]].get("conclusion") == "failure"
+            and steps[writes[0]].get("conclusion") == "skipped"
+            and all(s.get("conclusion") == "skipped" for s in steps
+                    if s["name"].startswith(("Apply approved", "Cloudflare bundle", "Cloudflare live"))))
+
+
+def dispatch_allowed(rows: list, now: datetime, *, cloudflare=False, get=None, pushed=None) -> bool:
     """A Windows dispatch or any active publication owns this day already."""
     if len(rows) >= 100:
         raise PipelineError("WAKEUP_RUNS_PAGINATION_LIMIT")
@@ -62,10 +95,11 @@ def dispatch_allowed(rows: list, now: datetime, *, cloudflare=False) -> bool:
             raise PipelineError("WAKEUP_RUNS_INVALID")
         if cloudflare and row.get("status") not in ACTIVE | {"completed"}:
             raise PipelineError("WAKEUP_RUNS_INVALID")
-        # Cloudflare's own recovery schedule handles any prior attempt.
-        if (row.get("event") == "workflow_dispatch" or row.get("status") in ACTIVE
-                or (cloudflare and row.get("event") == "schedule")):
-            return False  # Never resend an uncertain Windows dispatch.
+        if row.get("event") == "workflow_dispatch" or row.get("status") in ACTIVE:
+            return False
+        if cloudflare and row.get("event") == "schedule":
+            if get is None or pushed is None or not failed_before_write(get, row, pushed):
+                return False
     return True
 
 
@@ -97,15 +131,15 @@ def output(eligible: bool, reason: str) -> None:
             file.write("reason=" + reason + "\n")
 
 
-def run_slot(now: datetime, pushed: datetime, pause=clock_time.sleep) -> bool:
-    delay = slot_delay(now, pushed)
+def run_slot(now: datetime, pushed: datetime, pause=clock_time.sleep, *, cloudflare=False) -> bool:
+    delay = slot_delay(now, pushed, cloudflare=cloudflare)
     if delay is None:
         output(False, "PUSH_OUTSIDE_FRESH_DAY_WINDOW")
         return False
     if delay:
         pause(delay)
     after = datetime.now(timezone.utc)
-    if slot_delay(after, pushed) != 0:
+    if slot_delay(after, pushed, cloudflare=cloudflare) != 0:
         output(False, "PUSH_DELAY_EXPIRED")
         return False
     output(True, "READY_FOR_READONLY_GATE")
@@ -138,7 +172,7 @@ def cloudflare_release_is_prior_day(get, now: datetime) -> bool:
 
 
 def run_plan(now: datetime, pushed: datetime, root: Path, get, *, cloudflare=False) -> bool:
-    if slot_delay(now, pushed) != 0:
+    if slot_delay(now, pushed, cloudflare=cloudflare) != 0:
         output(False, "PUSH_DELAY_EXPIRED")
         return False
     try:
@@ -157,7 +191,9 @@ def run_plan(now: datetime, pushed: datetime, root: Path, get, *, cloudflare=Fal
         rows = result.get("workflow_runs")
         if not isinstance(rows, list):
             raise PipelineError("WAKEUP_RUNS_INVALID")
-        if not dispatch_allowed(rows, now, cloudflare=cloudflare):
+        if result.get("total_count", len(rows)) != len(rows):
+            raise PipelineError("WAKEUP_RUNS_PAGINATION_LIMIT")
+        if not dispatch_allowed(rows, now, cloudflare=cloudflare, get=get, pushed=pushed):
             output(False, "EXISTING_DISPATCH_OR_ACTIVE_RUN")
             return False
     except PipelineError as exc:
@@ -178,7 +214,7 @@ def main() -> int:
         pushed = require_push_event()
         cloudflare = official(args.root)
         if args.mode == "slot":
-            run_slot(datetime.now(timezone.utc), pushed)
+            run_slot(datetime.now(timezone.utc), pushed, cloudflare=cloudflare)
         else:
             reader = github_reader(os.getenv("GITHUB_REPOSITORY", ""),
                                    os.getenv("GH_TOKEN", ""))
