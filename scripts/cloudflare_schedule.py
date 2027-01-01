@@ -38,13 +38,43 @@ def pinned_refs(repo, branch):
     return main, tip
 
 
+# These files have no role in rendering a page. Never use an allowlist
+# to authorize a new deployment or attest a newer source as the writer.
+RECOVERY_ONLY = {
+    b"scripts/run_windows_daily.py", b"scripts/run_windows_update.py",
+    b"scripts/test_late_recovery.py", b"scripts/test_recovery_state.py",
+    b"scripts/cloudflare_schedule.py", b"scripts/test_cloudflare_schedule.py",
+    b"operations/windows-recovery-design.md",
+}
+
+
+def maintenance_only(root, checkout, repo):
+    marker = checkout / "site/release-status.json"
+    if not marker.is_file():
+        return False
+    published = load_json(marker)
+    current = load_json(root / "data/collection-status.json")
+    if (not isinstance(published, dict) or published.get("mode") != "production"
+            or not valid_sha(published.get("sourceCommit"))
+            or published.get("collectedAt") != current["collectedAt"]
+            or published.get("productsSha256") != current["productsSha256"]):
+        return False
+    source = published["sourceCommit"]
+    head = repo.run("rev-parse", "HEAD").decode("ascii").strip()
+    if not valid_sha(head) or source == head:
+        return False
+    paths = repo.run("diff", "--no-renames", "--name-only", "-z", source, head, "--")
+    return bool(paths) and paths.endswith(b"\0") and set(paths[:-1].split(b"\0")) <= RECOVERY_ONLY
+
+
 def decide(root, checkout, env, repo, branch, clock, live):
     if (env.get("GITHUB_EVENT_NAME") != "schedule"
             or env.get("GITHUB_REF") != "refs/heads/main"
             or env.get("GITHUB_REPOSITORY") != "noranamani/noranamani-gadget-deals"
             or not receipt.official(root)):
         raise PipelineError("CF_SCHEDULE_INVALID")
-    if not expired_today(root, clock()):
+    expired = expired_today(root, clock())
+    if not expired and not maintenance_only(root, checkout, repo):
         # The regular prepare, verify-current and live gates still run independently.
         return "prepare"
 
@@ -52,7 +82,9 @@ def decide(root, checkout, env, repo, branch, clock, live):
     # Requires the same product generation, unchanged inputs, the original manifest
     # and a byte-for-byte match on the deployed origin. No daily success inference.
     receipt.audit_existing(root, checkout, repo, live())
-    if before != pinned_refs(repo, branch) or not expired_today(root, clock()):
+    if (before != pinned_refs(repo, branch)
+            or (not expired_today(root, clock()) and
+                (expired or not maintenance_only(root, checkout, repo)))):
         raise PipelineError("CF_SCHEDULE_SOURCE_CHANGED")
     return "audit_only"
 
@@ -65,7 +97,7 @@ def main():
     mode = decide(root, args.directory, os.environ, GitRepository(root), GitRepository(args.directory),
                   lambda: datetime.now(JST), receipt.live_fetcher)
     if mode == "audit_only":
-        text = ("CF_SCHEDULE_AUDIT_ONLY: PRODUCTS_STALE_OR_FUTURE blocked new publication. "
+        text = ("CF_SCHEDULE_AUDIT_ONLY: Same-day read-only inspection. "
                 "Existing same-day files verified. No deploy, new receipt or daily completion.")
         print(text)
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
