@@ -46,6 +46,56 @@ class ScheduleTests(unittest.TestCase):
         self.audit.assert_not_called()
         self.live.assert_not_called()
 
+    def published_marker(self, changes=b"scripts/run_windows_daily.py\0", **overrides):
+        current = guard.load_json(self.root / "data/collection-status.json")
+        value = dict(mode="production", schemaVersion=1, sourceCommit="c"*40,
+                     collectedAt=current["collectedAt"], productsSha256=current["productsSha256"])
+        value.update(overrides)
+        write_json(self.checkout / "site/release-status.json", value)
+        self.paths = changes
+        def run(cmd, *args):
+            if cmd == "diff":
+                self.assertEqual(args, ("--no-renames", "--name-only", "-z", value["sourceCommit"], MAIN, "--"))
+                return self.paths
+            return {"rev-parse": MAIN.encode(), "status": b"",
+                    "ls-remote": (RELEASE + " " + guard.receipt.RELEASE_REF).encode()}[cmd]
+        self.repo.run.side_effect = run
+
+    def test_fresh_same_generation_after_recovery_fix_only_audits_original(self):
+        self.published_marker(b"\0".join(sorted(guard.RECOVERY_ONLY))+b"\0")
+        self.assertEqual(self.choose(fixtures.SUNDAY), "audit_only")
+        self.audit.assert_called_once_with(self.root, self.checkout, self.repo, self.live.return_value)
+        self.assertEqual(self.repo.remote_tip.call_count, 2)
+
+    def test_other_changes_and_new_generations_keep_normal_gates(self):
+        for path in (b"data/history.json", b"config/site.json", b"scripts/build_site.py",
+                     b"scripts/cloudflare_receipt.py", b"scripts/run_windows_update.py.bak",
+                     b".github/workflows/cloudflare-preview-release.yml"):
+            self.published_marker(b"scripts/cloudflare_schedule.py\0"+path+b"\0")
+            self.assertEqual(self.choose(fixtures.SUNDAY), "prepare")
+        for values in (dict(sourceCommit=MAIN), dict(collectedAt=LATE.isoformat()),
+                       dict(mode="preview"), dict(sourceCommit="bad"), dict(productsSha256="f"*64)):
+            self.published_marker(**values)
+            self.assertEqual(self.choose(fixtures.SUNDAY), "prepare")
+        self.audit.assert_not_called()
+
+    def test_fresh_maintenance_never_masks_a_bad_receipt_or_live_copy(self):
+        self.published_marker()
+        for issue in ("CF_SOURCE_MISMATCH", "CF_LIVE_BYTES_MISMATCH", "CF_RELEASE_PROVENANCE_INVALID"):
+            self.audit.side_effect = PipelineError(issue)
+            with self.assertRaisesRegex(PipelineError, issue):
+                self.choose(fixtures.SUNDAY)
+
+    def test_fresh_audit_rechecks_heads_and_inputs(self):
+        self.published_marker()
+        self.repo.remote_tip.side_effect = [MAIN, "d"*40]
+        with self.assertRaisesRegex(PipelineError, "SOURCE_CHANGED"):
+            self.choose(fixtures.SUNDAY)
+        self.repo.remote_tip.side_effect = None
+        self.audit.side_effect = lambda *args: setattr(self, "paths", b"data/products.json\0")
+        with self.assertRaisesRegex(PipelineError, "SOURCE_CHANGED"):
+            self.choose(fixtures.SUNDAY)
+
     def test_late_boundary_and_both_observed_delays_only_inspect(self):
         before = {p: digest(p) for p in (self.root/"data").glob("*.json")}
         for now in (LATE.replace(hour=9, minute=10, second=1), LATE.replace(hour=10, minute=24), LATE):
