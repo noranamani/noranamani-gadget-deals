@@ -232,6 +232,9 @@ class LogTests(unittest.TestCase):
         self.assertEqual(load_json(log.path)['status'], 'running')
 
     def cli(self, result=None, error=None):
+        # Distinct invocations can have exactly the same Windows timestamp.
+        logs = self.root/'daily/logs'
+        prior = set(logs.glob('*.json'))
         def run(cfg, log):
             log.phase('publication')
             if error:
@@ -242,8 +245,8 @@ class LogTests(unittest.TestCase):
                 patch('run_windows_daily.load_config', return_value={'runtime_dir': self.root}), \
                 patch('run_windows_daily.orchestrate', side_effect=run), redirect_stdout(output):
             code = main()
-        logs = sorted((self.root/'daily/logs').glob('*.json'), key=lambda p: p.stat().st_mtime_ns)
-        return code, output.getvalue(), load_json(logs[-1])
+        (created,) = set(logs.glob('*.json')) - prior
+        return code, output.getvalue(), load_json(created)
 
     def test_cli_preserves_already_and_other_status_instead_of_claiming_new_publish(self):
         for status in ('already_published', 'observed_other_run'):
