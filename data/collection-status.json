@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "collectedAt": "2026-12-29T21:10:04.203125Z",
-  "sourceCommit": "d495c067a34c7b891a92efd4a41e775c37b24928",
-  "productsSha256": "131f9087dc465bdd8021fb12f70450cd3701c3eb36feae201b823c93fd4b4dfb",
-  "historySha256": "1edf0f5250b6e6413f001240930d24be033b54591f61b0219f5809775680c039",
+  "collectedAt": "2027-01-01T02:22:03.550436Z",
+  "sourceCommit": "44b55cffa39733139b8950efa16ed9cb795202b5",
+  "productsSha256": "69d89ffd89c81ea33ce8349ae84d4f54a8aaff869a879cb7e75142c2ed66864e",
+  "historySha256": "f58927b26ebf3fa8be7201a99dbdde15f27d8b4322f58a665942a3135de3fee7",
   "queriesSha256": "3405fa02412fbc07ca96cb27f10deba378b799d2d87ab3b994fb541a2f6f1567",
   "siteConfigSha256": "7b6456fc1ca5d95042d3415faf6b7511452614ac86b4945832e59401819a0698",
   "affiliateVerified": true,
@@ -37,12 +37,12 @@
     },
     {
       "id": "car-phone-holder",
-      "fetchedUnique": 58,
+      "fetchedUnique": 59,
       "displayed": 18
     },
     {
       "id": "carplay-android-auto",
-      "fetchedUnique": 51,
+      "fetchedUnique": 52,
       "displayed": 18
     },
     {
@@ -77,9 +77,9 @@
     }
   ],
   "historyPreservation": {
-    "previousKeys": 859,
-    "previousRecords": 33181,
-    "currentKeys": 860,
-    "currentRecords": 33788
+    "previousKeys": 860,
+    "previousRecords": 33788,
+    "currentKeys": 864,
+    "currentRecords": 34397
   }
 }
